@@ -171,7 +171,7 @@ class V4SharedMarketTests(unittest.TestCase):
         self.assertEqual(reference["candle_start"], datetime(2026, 9, 17, 12, 0, tzinfo=UTC).timestamp())
         self.assertIn("/quote", reference["source"])
 
-    def test_quote_endpoint_rejects_previous_slot_then_live_quote_guard_applies(self):
+    def test_quote_endpoint_previous_slot_falls_back_to_fresh_live_quote(self):
         market = SharedV4Market("dummy")
         response = Mock()
         response.status_code = 200
@@ -207,7 +207,7 @@ class V4SharedMarketTests(unittest.TestCase):
         self.assertEqual(reference["candle_start"], datetime(2026, 9, 17, 12, 0, tzinfo=UTC).timestamp())
         self.assertIn("live quote", reference["source"])
 
-    def test_live_quote_fallback_rejects_quote_from_previous_slot(self):
+    def test_live_quote_fallback_accepts_recent_quote_across_slot_boundary(self):
         market = SharedV4Market("dummy")
         stale_slot_stamp = datetime(2026, 9, 17, 11, 59, 50, tzinfo=UTC).timestamp()
         with patch.object(market, "_fetch_provider_snapshot", return_value=(self.bars, None)), \
@@ -216,6 +216,16 @@ class V4SharedMarketTests(unittest.TestCase):
             reference = market.current_candle_reference(self.now)
         self.assertEqual(reference["price"], 4302.7)
         self.assertEqual(reference["entry_delay_seconds"], 22.0)
+
+
+    def test_live_quote_fallback_rejects_quote_older_than_thirty_seconds(self):
+        market = SharedV4Market("dummy")
+        stale_stamp = self.now.timestamp() - 31
+        with patch.object(market, "_fetch_provider_snapshot", return_value=(self.bars, None)), \
+             patch.object(market, "quote", return_value={"price": 4302.7, "time": stale_stamp, "source": "Twelve Data"}):
+            market.fetch(self.now)
+            with self.assertRaisesRegex(DataError, "quick_live_quote_stale"):
+                market.current_candle_reference(self.now)
 
 
 if __name__ == "__main__":
