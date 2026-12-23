@@ -111,6 +111,61 @@ class CoinbaseBTC:
         except ValueError:
             raise DataError("btc_invalid_response") from None
 
+    def _binance_candles(self, now, minutes):
+        """Fallback candle history when Coinbase omits recent BTC intervals."""
+        granularity = minutes * 60
+        end_ms = int(now.timestamp() * 1000)
+        start_ms = end_ms - 299 * granularity * 1000
+        interval = "5m" if minutes == 5 else "1h"
+        try:
+            response = self.session.get(
+                "https://api.binance.com/api/v3/klines",
+                params={
+                    "symbol": "BTCUSDT", "interval": interval,
+                    "startTime": start_ms, "endTime": end_ms, "limit": 300,
+                },
+                timeout=(5, 15),
+                headers={"User-Agent": "LaithV4-BTC-Candle-Fallback/1.0"},
+            )
+        except requests.RequestException:
+            raise DataError("btc_fallback_provider_unavailable") from None
+        if response.status_code != 200:
+            raise DataError("btc_fallback_provider_unavailable")
+        try:
+            payload = response.json()
+        except ValueError:
+            raise DataError("btc_fallback_invalid_response") from None
+        if not isinstance(payload, list):
+            raise DataError("btc_fallback_invalid_response")
+
+        normalized, volumes = [], {}
+        for row in payload:
+            if not isinstance(row, (list, tuple)) or len(row) < 6:
+                raise DataError("btc_fallback_invalid_candles")
+            try:
+                stamp = int(float(row[0]) / 1000)
+                volume = float(row[5])
+            except (TypeError, ValueError, OverflowError):
+                raise DataError("btc_fallback_invalid_candles") from None
+            if not math.isfinite(volume) or volume < 0:
+                raise DataError("btc_fallback_invalid_volume")
+            # Normalize Binance [openTime, open, high, low, close, volume]
+            # to the Coinbase candle shape consumed by _bars.
+            normalized.append([stamp, row[3], row[2], row[1], row[4], volume])
+            volumes[stamp] = volume
+
+        bars = _bars(normalized, minutes, now)
+        require_fresh(bars, now, 600 if minutes == 5 else 3900)
+        _continuous_recent(bars, 24 if minutes == 5 else 60)
+        if minutes == 5:
+            self.last_volumes = [volumes.get(int(bar.start.timestamp())) for bar in bars]
+            self.last_5m_bars = bars
+        LOG.warning(
+            "btc_candle_source_fallback source=binance interval=%s bars=%s reason=coinbase_recent_gap",
+            interval, len(bars),
+        )
+        return bars
+
     def candles(self, now, minutes):
         if minutes not in (5, 60):
             raise ValueError("btc_unsupported_interval")
@@ -122,22 +177,28 @@ class CoinbaseBTC:
             end=datetime.fromtimestamp(end, UTC).isoformat(),
             granularity=granularity,
         )
-        bars = _bars(rows, minutes, now)
-        if minutes == 5:
+        try:
+            bars = _bars(rows, minutes, now)
             volume_by_stamp = {}
-            for row in rows:
-                if isinstance(row, (list, tuple)) and len(row) >= 6:
-                    try:
-                        stamp, amount = int(float(row[0])), float(row[5])
-                    except (TypeError, ValueError, OverflowError):
-                        raise DataError("btc_volume_invalid") from None
-                    if not math.isfinite(amount) or amount < 0:
-                        raise DataError("btc_volume_invalid")
-                    volume_by_stamp[stamp] = amount
-            self.last_volumes = [volume_by_stamp.get(int(bar.start.timestamp())) for bar in bars]
-        require_fresh(bars, now, 600 if minutes == 5 else 3900)
-        _continuous_recent(bars, 24 if minutes == 5 else 60)
+            if minutes == 5:
+                for row in rows:
+                    if isinstance(row, (list, tuple)) and len(row) >= 6:
+                        try:
+                            stamp, amount = int(float(row[0])), float(row[5])
+                        except (TypeError, ValueError, OverflowError):
+                            raise DataError("btc_volume_invalid") from None
+                        if not math.isfinite(amount) or amount < 0:
+                            raise DataError("btc_volume_invalid")
+                        volume_by_stamp[stamp] = amount
+            require_fresh(bars, now, 600 if minutes == 5 else 3900)
+            _continuous_recent(bars, 24 if minutes == 5 else 60)
+        except DataError as exc:
+            if str(exc) not in {"btc_recent_data_gap", "btc_insufficient_history"}:
+                raise
+            LOG.warning("btc_coinbase_candle_gap fallback=binance reason=%s", exc)
+            return self._binance_candles(now, minutes)
         if minutes == 5:
+            self.last_volumes = [volume_by_stamp.get(int(bar.start.timestamp())) for bar in bars]
             self.last_5m_bars = bars
         return bars
 
