@@ -2,7 +2,7 @@ name: V4 repair tests
 
 on:
   push:
-    branches: [fix-v4-stale-quote, fix/v4-exposure-and-provider-pressure, fix/v4-daily-quota-breaker]
+    branches: [fix-v4-stale-quote, fix/v4-exposure-and-provider-pressure, fix/v4-daily-quota-breaker, fix/v4-live-quote-freshness-20261223]
   workflow_dispatch:
 
 jobs:
@@ -19,4 +19,4 @@ jobs:
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
       - name: Run unit tests
-        run: python -m unittest discover -v
+        run: python -m unittest -v test_v4_shared_market

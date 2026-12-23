@@ -187,20 +187,27 @@ class SharedV4Market(Market):
         }
 
     def _live_quote_slot_reference(self, now, slot_start, elapsed):
-        """Fallback to exchange_rate only when its own timestamp is in this slot."""
+        """Use a timestamped live quote if it is genuinely recent, even across a 5m boundary.
+
+        Exchange-rate timestamps can straddle the candle boundary by a few seconds.
+        Requiring the quote to belong to the current slot discarded otherwise fresh
+        prices and forced the runtime onto an older closed-candle fallback. Keep a
+        strict 30-second age limit and retain the previous close only as an explicitly
+        estimated candle-open reference.
+        """
         if not self._shared_bars:
             raise DataError("quick_current_candle_unavailable")
         quote = self.quote(lambda: now)
         quote_stamp = float(quote["time"])
-        if quote_stamp < slot_start.timestamp() or quote_stamp > now.timestamp() + 5:
-            raise DataError("quick_live_quote_not_in_current_slot")
-        if now.timestamp() - quote_stamp > 90:
+        quote_age = now.timestamp() - quote_stamp
+        if quote_age < 0 or quote_age > 30:
             raise DataError("quick_live_quote_stale")
         previous_close = float(self._shared_bars[-1].close)
         price = float(quote["price"])
         LOG.warning(
-            "quick_current_candle_fallback source=live_quote slot_start=%s quote_time=%s previous_close_proxy=%.2f",
-            slot_start.isoformat(), datetime.fromtimestamp(quote_stamp, UTC).isoformat(), previous_close,
+            "quick_current_candle_fallback source=live_quote slot_start=%s quote_time=%s age=%.1fs previous_close_proxy=%.2f",
+            slot_start.isoformat(), datetime.fromtimestamp(quote_stamp, UTC).isoformat(),
+            quote_age, previous_close,
         )
         return {
             "price": price,
@@ -211,9 +218,9 @@ class SharedV4Market(Market):
             "candle_start": slot_start.timestamp(),
             "candle_start_iso": slot_start.isoformat(),
             "observed_at": quote_stamp,
-            "entry_delay_seconds": round(max(0.0, quote_stamp - slot_start.timestamp()), 3),
-            "source": "Twelve Data live quote — نفس دورة 5د",
-            "delayed_reference": False,
+            "entry_delay_seconds": round(quote_age, 3),
+            "source": "Twelve Data live quote — fresh ≤30s; candle open estimated",
+            "delayed_reference": quote_age > 5,
             "shared_candle_reference": False,
             "current_five_minute_candle": True,
             "timing_aligned": True,
