@@ -187,8 +187,10 @@ class V4SharedMarketTests(unittest.TestCase):
              patch.object(market, "_quote_slot_reference", side_effect=DataError("quick_quote_not_current_5m_slot")), \
              patch.object(market, "quote", return_value={"price": 4302.7, "time": stale_slot_stamp, "source": "Twelve Data"}):
             market.fetch(self.now)
-            with self.assertRaisesRegex(DataError, "quick_live_quote_not_in_current_slot"):
-                market.current_candle_reference(self.now)
+            reference = market.current_candle_reference(self.now)
+        self.assertEqual(reference["price"], 4302.7)
+        self.assertEqual(reference["entry_delay_seconds"], 22.0)
+        self.assertTrue(reference["candle_open_estimated"])
 
     def test_missing_current_candle_uses_current_slot_live_quote(self):
         market = SharedV4Market("dummy")
@@ -211,9 +213,11 @@ class V4SharedMarketTests(unittest.TestCase):
         with patch.object(market, "_fetch_provider_snapshot", return_value=(self.bars, None)), \
              patch.object(market, "quote", return_value={"price": 4302.7, "time": stale_slot_stamp, "source": "Twelve Data"}):
             market.fetch(self.now)
-            with self.assertRaisesRegex(DataError, "quick_live_quote_not_in_current_slot"):
-                market.current_candle_reference(self.now)
+            reference = market.current_candle_reference(self.now)
+        self.assertEqual(reference["price"], 4302.7)
+        self.assertEqual(reference["entry_delay_seconds"], 22.0)
 
 
 if __name__ == "__main__":
     unittest.main()
+
