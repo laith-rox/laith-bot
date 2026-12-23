@@ -171,5 +171,44 @@ class BitcoinSignalsTests(unittest.TestCase):
         self.assertEqual(len(self.telegram.messages), 1)
 
 
+    def test_coinbase_recent_gap_uses_binance_candle_fallback(self):
+        now = self.now + timedelta(seconds=30)
+        final_start = int(now.timestamp() // 300) * 300 - 300
+        complete = []
+        for i in range(100):
+            stamp = final_start - 300 * (99 - i)
+            opened = 100000.0 + i * 10
+            complete.append((stamp, opened, opened + 20, opened - 10, opened + 15, 12.5))
+        coinbase_rows = [
+            [stamp, low, high, opened, close, volume]
+            for i, (stamp, opened, high, low, close, volume) in enumerate(complete)
+            if i != 90
+        ]
+        binance_rows = [
+            [stamp * 1000, str(opened), str(high), str(low), str(close),
+             str(volume), stamp * 1000 + 299999]
+            for stamp, opened, high, low, close, volume in complete
+        ]
+
+        class Response:
+            status_code = 200
+            def __init__(self, payload):
+                self.payload = payload
+            def json(self):
+                return self.payload
+
+        from v4_bitcoin_signals import CoinbaseBTC
+        from unittest.mock import Mock
+        provider = CoinbaseBTC(session=Mock())
+        provider.session.get.side_effect = [Response(coinbase_rows), Response(binance_rows)]
+        bars = provider.candles(now, 5)
+        self.assertEqual(len(bars), 100)
+        self.assertEqual(provider.session.get.call_count, 2)
+        self.assertEqual(len(provider.last_volumes), len(bars))
+        self.assertTrue(all(v == 12.5 for v in provider.last_volumes))
+        self.assertEqual(bars[-1].close, complete[-1][4])
+
+
+
 if __name__ == "__main__":
     unittest.main()
