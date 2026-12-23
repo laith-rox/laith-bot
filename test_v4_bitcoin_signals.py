@@ -172,7 +172,7 @@ class BitcoinSignalsTests(unittest.TestCase):
 
 
     def test_coinbase_recent_gap_uses_binance_candle_fallback(self):
-        now = self.now
+        now = self.now + timedelta(seconds=30)
         final_start = int(now.timestamp() // 300) * 300 - 300
         complete = []
         for i in range(100):
