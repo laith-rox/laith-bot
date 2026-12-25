@@ -201,3 +201,55 @@ def quality_gate(now, side, price, m5, m15, atr15, volumes, book, derivatives):
         "trade_timeframe": "M15", "timing": "M5",
         "broker_spread_verified": False,
     }
+
+
+def reversal_watch(h1, h4, m15, m5, atr15):
+    """Early reversal-vs-pullback monitor; confidence is a heuristic evidence score,
+    not a calibrated probability. Uses only completed candles.
+    """
+    if min(len(h1), len(h4), len(m15), len(m5)) < 55:
+        return {"status": "UNAVAILABLE", "reason": "history_short"}
+    def trend(bars):
+        closes = [b.close for b in bars]
+        fast, slow = ema(closes, 20), ema(closes, 50)
+        if fast[-1] > slow[-1] and fast[-1] > fast[-4]:
+            return "BUY"
+        if fast[-1] < slow[-1] and fast[-1] < fast[-4]:
+            return "SELL"
+        return "WAIT"
+    from engine import ema, rsi
+    h1_side, h4_side = trend(h1), trend(h4)
+    base = h4_side if h4_side in ("BUY", "SELL") else h1_side
+    if base not in ("BUY", "SELL"):
+        return {"status": "NEUTRAL", "base": "WAIT", "side": "WAIT",
+                "kind": "غير واضح", "strength": 0, "signals": []}
+    opposite = "SELL" if base == "BUY" else "BUY"
+    last15, prev15 = m15[-1], m15[-2]
+    last5 = m5[-1]
+    recent = m15[-9:-1]
+    upper, lower = max(b.high for b in recent), min(b.low for b in recent)
+    fast15 = ema([b.close for b in m15], 20)
+    rsi5 = rsi([b.close for b in m5[-70:]])
+    # Early warnings: momentum loss, failed swing, and lower-timeframe structure break.
+    momentum_flip = (fast15[-1] < fast15[-4] and last15.close < fast15[-1]) if base == "BUY" else (fast15[-1] > fast15[-4] and last15.close > fast15[-1])
+    structure_break = (last15.close < lower - .05 * atr15) if base == "BUY" else (last15.close > upper + .05 * atr15)
+    opposing_candle = (last15.close < last15.open and last5.close < last5.open) if base == "BUY" else (last15.close > last15.open and last5.close > last5.open)
+    rsi_pressure = (rsi5 < 43) if base == "BUY" else (rsi5 > 57)
+    h1_flip = h1_side == opposite
+    h4_flip = h4_side == opposite
+    failed_swing = (last15.high < prev15.high and last15.close < prev15.close) if base == "BUY" else (last15.low > prev15.low and last15.close > prev15.close)
+    evidence = [momentum_flip, structure_break, opposing_candle, rsi_pressure, h1_flip, h4_flip, failed_swing]
+    points = sum(bool(x) * w for x, w in zip(evidence, (12, 22, 10, 10, 18, 20, 8)))
+    strength = min(95, points)
+    if structure_break and (h1_flip or rsi_pressure) and (momentum_flip or opposing_candle):
+        status, kind, side = "CONFIRMED", "انعكاس مؤكّد", opposite
+    elif points >= 28:
+        status, kind, side = "WARNING", "احتمال انعكاس مبكر", opposite
+    elif points >= 16:
+        status, kind, side = "PULLBACK", "تصحيح محتمل", opposite
+    else:
+        status, kind, side = "NONE", "الاتجاه مستمر غالبًا", "WAIT"
+    return {"status": status, "base": base, "side": side, "kind": kind,
+            "strength": strength, "signals": evidence,
+            "h1": h1_side, "h4": h4_side, "rsi5": round(rsi5, 1),
+            "structure_break": bool(structure_break)}
