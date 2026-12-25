@@ -74,7 +74,7 @@ class BitcoinSignalsTests(unittest.TestCase):
             self.assertEqual(self.publisher.cycle(self.now), "already_sent")
         model.assert_called_once()
         self.assertEqual(len(self.telegram.messages), 1)
-        self.assertIn("BITCOIN  /  CORE · M15", self.telegram.messages[0])
+        self.assertIn("البيتكوين | الإشارة الرئيسية · M15", self.telegram.messages[0])
         self.assertIn("تنفيذ يدوي فقط", self.telegram.messages[0])
 
     def test_quarterly_weak_reports_are_no_entry_and_deduped(self):
@@ -134,7 +134,7 @@ class BitcoinSignalsTests(unittest.TestCase):
              patch("v4_bitcoin_signals.analyze_btc", return_value=SIGNAL):
             self.assertEqual(self.publisher.cycle(self.now), "sent")
             self.assertEqual(self.publisher.cycle(self.now), "already_sent")
-        self.assertIn("BITCOIN  /  CORE · M15", self.telegram.messages[0])
+        self.assertIn("البيتكوين | الإشارة الرئيسية · M15", self.telegram.messages[0])
         self.assertNotIn("ضعيفة", self.telegram.messages[0])
         self.assertEqual(len(self.telegram.messages), 1)
 
