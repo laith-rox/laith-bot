@@ -134,54 +134,26 @@ def weak_preview(now, provider, state, aggregate):
 
 
 def quarterly_message(now, state, preview, note=None):
-    """A research card with unequivocal NO-ENTRY label, even with mock levels."""
-    local = now.astimezone(__import__("zoneinfo").ZoneInfo("Asia/Hebron"))
-    hour = local.strftime("%I:%M")
-    suffix = "صباحًا" if local.hour < 12 else "مساءً"
+    """Short NO-ENTRY status card; never presents hypothetical levels as a trade."""
+    from zoneinfo import ZoneInfo
+    local = now.astimezone(ZoneInfo("Asia/Hebron"))
     side = preview.get("side", "WAIT")
-    chosen = "🟢 شراء افتراضي" if side == "BUY" else "🔴 بيع افتراضي" if side == "SELL" else "⚪ اتجاه غير محسوم"
-    score = preview.get("score")
-    score_str = f"{score}/7" if isinstance(score, int) else "غير قابل للقياس"
-    reason = REASONS.get(str(state.get("reason")), str(state.get("reason") or "الشروط غير متوفرة"))
-    # Restrict unsafe raw error strings to known data errors, not HTML or secrets.
-    if reason not in REASONS.values() and reason not in ("الشروط غير متوفرة",):
-        reason = "بيانات أو شروط الدخول غير مكتملة"
-    lines = [
-        "₿ <b>فكرة بيتكوين كل 15 دقيقة — مراقبة فقط</b>",
-        ("⛔ <b>تحديث صفقة سابقة أو فرصة مكررة — لا تدخل الآن</b>"
-         if note in ("cooldown", "active_observation", "price_moved")
-         else "⛔ <b>صفقة ضعيفة / غير مؤهلة — لا تدخل الآن</b>"),
-        f"📈 الميل الافتراضي: <b>{chosen}</b>",
-        f"🧠 الشروط الاسترشادية: <b>{score_str}</b> (ليست نسبة نجاح)",
-        f"⚖️ تصويت 7 عوامل: شراء {preview.get('buy_votes', '—')}/7 | بيع {preview.get('sell_votes', '—')}/7",
-        f"🕓 H1: {_trend_label(state.get('h1_trend'))} | H4: {_trend_label(state.get('h4_trend'))}",
-        f"📊 اتجاه M15: {_trend_label(preview.get('m15_trend'))} | زخم RSI M5: {_trend_label(preview.get('m5_momentum'))}",
-        f"🟡 سبب عدم الدخول: {reason}",
-    ]
-    if preview.get("h4_conflict"):
-        lines.append("⚠️ الميل المقترح عكس H4؛ احتمال تصحيح قصير، وليس انعكاسًا مؤكدًا. لا تدخل.")
-    if preview.get("side") == "WAIT" and preview.get("reason") == "mixed_or_insufficient_votes":
-        lines.append("⚪ لا توجد أغلبية كافية بين الشراء والبيع؛ لا نفرض صفقة افتراضية باتجاه واحد.")
-    price = _num(preview.get("price"))
-    sl, tp1, tp2 = [_num(preview.get(x)) for x in ("sl", "tp1", "tp2")]
-    if price and sl and tp1 and tp2:
-        lines += [
-            f"📍 سعر Coinbase الفوري المرجعي: {price:,.2f}$",
-            f"🛑 وقف افتراضي: {sl:,.2f}$",
-            f"🎯 هدف افتراضي 1: {tp1:,.2f}$",
-            f"🎯 هدف افتراضي 2: {tp2:,.2f}$",
-            "⚠️ هذه مستويات بحثية، لا تستخدمها للدخول؛ سعر JustMarkets ورسومه قد تختلف.",
-        ]
-    else:
-        lines.append("📍 الدخول/الوقف/الأهداف: غير معروضة — سعر أو شروط البيانات غير موثوقة.")
+    bias = "BUY" if side == "BUY" else "SELL" if side == "SELL" else "NEUTRAL"
+    reason = REASONS.get(str(state.get("reason")), "الشروط غير مكتملة")
+    if reason not in REASONS.values():
+        reason = "البيانات أو شروط الدخول غير مكتملة"
     if note == "cooldown":
-        lines.append("🔄 فرصة مكررة خلال فترة التهدئة؛ ممنوع اعتبارها دخول جديد.")
+        reason = "إشارة مكررة ضمن فترة التهدئة"
     elif note == "active_observation":
-        lines.append("🔄 هناك إشارة سابقة قيد المتابعة، وهذه ليست صفقة إضافية.")
+        reason = "هناك إشارة سابقة قيد المتابعة"
     elif note == "price_moved":
-        lines.append("⚠️ السعر تحرك بعيدًا عن الدخول الأول؛ لا تطارد الإشارة.")
-    lines += [
-        f"🕒 {hour} {suffix} — توقيت فلسطين",
-        "📄 رصد تعليمي فقط، بدون أوامر تداول أو ضمان ربح.",
-    ]
-    return "\n".join(lines)
+        reason = "السعر ابتعد عن نقطة الرصد"
+    return (
+        "<b>₿ BITCOIN  /  STATUS · M15</b>\n"
+        "<b>⏸ WAIT  ·  لا دخول الآن</b>\n"
+        f"الميل: <b>{bias}</b>  |  H1: {_trend_label(state.get('h1_trend'))}  ·  H4: {_trend_label(state.get('h4_trend'))}\n"
+        f"السبب: {reason}\n"
+        f"{local.strftime('%I:%M %p')} · فلسطين\n"
+        "<i>مراقبة فقط · لا توجد صفقة مؤكدة</i>"
+    )
+
