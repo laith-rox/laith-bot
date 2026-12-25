@@ -53,12 +53,12 @@ class WeakQuarterlyTests(unittest.TestCase):
         self.assertLess(result["sl"], result["price"])
         self.assertGreater(result["tp1"], result["price"])
         card = quarterly_message(self.now, self.wait, result)
-        self.assertIn("لا تدخل الآن", card)
-        self.assertIn("صفقة ضعيفة", card)
-        self.assertIn("شراء افتراضي", card)
-        self.assertIn("عكس H4", card)
-        self.assertIn("تصويت 7 عوامل", card)
-        self.assertIn("JustMarkets", card)
+        self.assertIn("لا دخول الآن", card)
+        self.assertIn("WAIT", card)
+        self.assertIn("BUY", card)
+        self.assertIn("H1:", card)
+        self.assertIn("STATUS · M15", card)
+        self.assertIn("مراقبة فقط", card)
 
     def test_symmetric_sell_when_lower_timeframes_actually_bearish(self):
         self.provider.bars = [
@@ -87,14 +87,14 @@ class WeakQuarterlyTests(unittest.TestCase):
         self.assertEqual(result["side"], "WAIT")
         self.assertIsNone(result["price"])
         card = quarterly_message(self.now, state, result)
-        self.assertIn("لا توجد أغلبية كافية", card)
+        self.assertIn("NEUTRAL", card)
         self.assertNotIn("وقف افتراضي", card)
 
     def test_bad_spot_quote_hides_all_levels(self):
         result = weak_preview(self.now, MarketStub(self.now, live=False), self.wait, _aggregate)
         self.assertIsNone(result["price"])
         card = quarterly_message(self.now, self.wait, result)
-        self.assertIn("غير معروضة", card)
+        self.assertIn("لا دخول الآن", card)
         self.assertNotIn("وقف افتراضي", card)
 
     def test_unverified_data_hides_levels_even_when_candles_look_good(self):
@@ -103,15 +103,15 @@ class WeakQuarterlyTests(unittest.TestCase):
         }, _aggregate)
         self.assertEqual(result["side"], "WAIT")
         self.assertIsNone(result["price"])
-        self.assertIn("غير معروضة", quarterly_message(self.now, {"status": "WAIT_DATA"}, result))
+        self.assertIn("لا دخول الآن", quarterly_message(self.now, {"status": "WAIT_DATA"}, result))
 
     def test_existing_confirmed_signal_in_cooldown_is_not_called_weak(self):
         card = quarterly_message(self.now, {
             "status": "SIGNAL", "score": 6,
             "h1_trend": "BUY", "h4_trend": "BUY",
         }, {"side": "BUY", "score": 6, "price": None}, note="cooldown")
-        self.assertIn("فرصة مكررة", card)
-        self.assertIn("لا تدخل الآن", card)
+        self.assertIn("إشارة مكررة", card)
+        self.assertIn("لا دخول الآن", card)
         self.assertNotIn("صفقة ضعيفة", card)
 
     def test_future_candle_is_not_accepted(self):
