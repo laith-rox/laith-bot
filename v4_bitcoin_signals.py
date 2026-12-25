@@ -355,13 +355,13 @@ def _reversal_message(reversal):
     side_ar = "شراء" if side == "BUY" else "بيع" if side == "SELL" else "غير محدد"
     base = "شراء" if reversal.get("base") == "BUY" else "بيع" if reversal.get("base") == "SELL" else "غير واضح"
     return (
-        "<b>⚠️ إنذار انعكاس البيتكوين</b>\\n"
-        + "<b>" + reversal.get("kind", "مراقبة") + "</b>\\n"
-        + "الاتجاه الحالي: <b>" + base + "</b>\\n"
-        + "الاتجاه المحتمل: <b>" + side_ar + "</b>\\n"
-        + "قوة إشارات الانعكاس: <b>" + str(reversal.get("strength", 0)) + "%</b>\\n"
-        + "H1: " + str(reversal.get("h1", "—")) + " | H4: " + str(reversal.get("h4", "—")) + "\\n"
-        + "RSI: " + str(reversal.get("rsi5", "—")) + "\\n"
+        "<b>⚠️ إنذار انعكاس البيتكوين</b>\n"
+        + "<b>" + reversal.get("kind", "مراقبة") + "</b>\n"
+        + "الاتجاه الحالي: <b>" + base + "</b>\n"
+        + "الاتجاه المحتمل: <b>" + side_ar + "</b>\n"
+        + "قوة إشارات الانعكاس: <b>" + str(reversal.get("strength", 0)) + "%</b>\n"
+        + "H1: " + str(reversal.get("h1", "—")) + " | H4: " + str(reversal.get("h4", "—")) + "\n"
+        + "RSI: " + str(reversal.get("rsi5", "—")) + "\n"
         + "<i>النسبة تقدير فني وليست احتمالًا إحصائيًا مضمونًا. إنذار فقط، لا تنفيذ آلي.</i>"
     )
 
