@@ -361,7 +361,7 @@ def _message(signal, now):
         f"<code>الهدف الثاني</code>  <b>${signal['tp2']:,.2f}</b>\n"
         "━━━━━━━━━━━━━━\n"
         "<code>H4 · H1 · M15 · M5</code>\n"
-        + "\\n".join(("✅" if ok else "❌") + " " + label for ok, label in zip(signal.get("checks", []), ["اتجاه H1", "اتجاه H4", "اتجاه M15", "شمعة M15", "شمعة M5", "مؤشر RSI", "كسر أو إعادة اختبار"])) + "\\n"
+        + "\n".join(("✅" if ok else "❌") + " " + label for ok, label in zip(signal.get("checks", []), ["اتجاه H1", "اتجاه H4", "اتجاه M15", "شمعة M15", "شمعة M5", "مؤشر RSI", "كسر أو إعادة اختبار"])) + "\n"
         + "<i>سعر مرجعي · تنفيذ يدوي فقط</i>"
     )
 
