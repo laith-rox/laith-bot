@@ -136,7 +136,6 @@ def weak_preview(now, provider, state, aggregate):
 def quarterly_message(now, state, preview, note=None):
     """Short NO-ENTRY status card; never presents hypothetical levels as a trade."""
     from zoneinfo import ZoneInfo
-    local = now.astimezone(ZoneInfo("Asia/Hebron"))
     side = preview.get("side", "WAIT")
     bias = "BUY" if side == "BUY" else "SELL" if side == "SELL" else "NEUTRAL"
     reason = REASONS.get(str(state.get("reason")), "الشروط غير مكتملة")
@@ -149,11 +148,12 @@ def quarterly_message(now, state, preview, note=None):
     elif note == "price_moved":
         reason = "السعر ابتعد عن نقطة الرصد"
     return (
-        "<b>₿ BITCOIN  /  STATUS · M15</b>\n"
+        "<b>₿ البيتكوين | حالة السوق · M15</b>\n"
         "<b>⏸ WAIT  ·  لا تدخل الآن</b>\n"
         f"الميل: <b>{bias}</b>  |  H1: {_trend_label(state.get('h1_trend'))}  ·  H4: {_trend_label(state.get('h4_trend'))}\n"
         f"السبب: {reason}\n"
-        f"{local.strftime('%I:%M %p')} · فلسطين\n"
+        + ("\\n".join(("✅" if ok else "❌") + " " + label for ok, label in zip(state.get("checks", []), ["اتجاه H1", "اتجاه H4", "اتجاه M15", "شمعة M15", "شمعة M5", "مؤشر RSI", "كسر أو إعادة اختبار"])) + "\\n" if state.get("checks") else "")
+        
         "<i>مراقبة فقط · لا توجد صفقة مؤكدة</i>"
     )
 
