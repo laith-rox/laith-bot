@@ -13,7 +13,7 @@ import requests
 
 from engine import atr, ema, rsi
 from market import Bar, DataError, require_fresh
-from v4_btc_quality import quality_gate
+from v4_btc_quality import quality_gate, reversal_watch
 from v4_btc_followups import start_observation
 from v4_btc_quarterly import weak_preview, quarterly_message
 
@@ -269,6 +269,8 @@ def analyze_btc(now, provider):
     m15, h4 = _aggregate(m5, 15), _aggregate(h1, 240)
     _continuous_recent(m15, 30)
     _continuous_recent(h4, 55)
+    volatility_watch = atr(m15[-40:])
+    reversal = reversal_watch(h1, h4, m15, m5, volatility_watch)
     if (now - m15[-1].end).total_seconds() > 1200:
         raise DataError("btc_m15_stale")
     if (now - h4[-1].end).total_seconds() > 4 * 3600 + 300:
@@ -288,7 +290,7 @@ def analyze_btc(now, provider):
             "close_position": round(close_position, 3)}}
     trend_context = {"h1_trend": direction, "h4_trend": four_hour_trend,
         "bias": direction if direction == four_hour_trend and direction != "WAIT" else "WAIT",
-        **daily_context}
+        **daily_context, "reversal": reversal}
     if direction == "WAIT" or four_hour_trend != direction:
         return {"status": "WAIT", "reason": "h1_h4_not_aligned",
                 "checks": [False, False, False, False, False, False, False], **trend_context}
@@ -346,6 +348,22 @@ def analyze_btc(now, provider):
         "risk_distance": risk["sl_distance"],
         "volatility_regime": risk["volatility_regime"],
     }
+
+
+def _reversal_message(reversal):
+    side = reversal.get("side", "WAIT")
+    side_ar = "شراء" if side == "BUY" else "بيع" if side == "SELL" else "غير محدد"
+    base = "شراء" if reversal.get("base") == "BUY" else "بيع" if reversal.get("base") == "SELL" else "غير واضح"
+    return (
+        "<b>⚠️ إنذار انعكاس البيتكوين</b>\\n"
+        + "<b>" + reversal.get("kind", "مراقبة") + "</b>\\n"
+        + "الاتجاه الحالي: <b>" + base + "</b>\\n"
+        + "الاتجاه المحتمل: <b>" + side_ar + "</b>\\n"
+        + "قوة إشارات الانعكاس: <b>" + str(reversal.get("strength", 0)) + "%</b>\\n"
+        + "H1: " + str(reversal.get("h1", "—")) + " | H4: " + str(reversal.get("h4", "—")) + "\\n"
+        + "RSI: " + str(reversal.get("rsi5", "—")) + "\\n"
+        + "<i>النسبة تقدير فني وليست احتمالًا إحصائيًا مضمونًا. إنذار فقط، لا تنفيذ آلي.</i>"
+    )
 
 
 def _message(signal, now):
@@ -425,6 +443,20 @@ class BitcoinSignalPublisher:
                 return self._quarterly_report(now, slot, self.store.get("v4_btc_status"))
             return "wait_data"
         self.store.set("v4_btc_status", signal)
+        reversal = signal.get("reversal") or {}
+        reversal_status = reversal.get("status")
+        if reversal_status in ("WARNING", "PULLBACK", "CONFIRMED"):
+            reversal_key = str(slot) + ":" + str(reversal.get("status")) + ":" + str(reversal.get("side"))
+            if self.store.get("v4_btc_reversal_last_key") != reversal_key:
+                try:
+                    delivered = self.notifier is not None and self.notifier.send(_reversal_message(reversal)) is True
+                except Exception:
+                    LOG.exception("btc_reversal_alert_error")
+                    delivered = False
+                if delivered:
+                    self.store.set("v4_btc_reversal_last_key", reversal_key)
+                    LOG.warning("btc_reversal_alert status=%s side=%s strength=%s",
+                                reversal_status, reversal.get("side"), reversal.get("strength"))
         LOG.info("btc_signal_check status=%s reason=%s score=%s", signal.get("status"), signal.get("reason"), signal.get("score"))
         if signal["status"] != "SIGNAL":
             if self._quarterly_enabled():
