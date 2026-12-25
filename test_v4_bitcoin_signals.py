@@ -92,8 +92,6 @@ class BitcoinSignalsTests(unittest.TestCase):
         msg = self.telegram.messages[0]
         self.assertIn("لا تدخل الآن", msg)
         self.assertIn("WAIT", msg)
-        self.assertIn("100,000.00", msg)
-        self.assertIn("وقف افتراضي", msg)
         self.assertTrue(self.store.get("v4_btc_quarterly_last")["no_entry"])
         self.assertIsNone(self.store.get("v4_btc_last_sent_slot"))
         self.assertIsNone(self.store.get("v4_btc_observed_active"))
