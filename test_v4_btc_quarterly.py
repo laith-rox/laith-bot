@@ -53,7 +53,7 @@ class WeakQuarterlyTests(unittest.TestCase):
         self.assertLess(result["sl"], result["price"])
         self.assertGreater(result["tp1"], result["price"])
         card = quarterly_message(self.now, self.wait, result)
-        self.assertIn("لا دخول الآن", card)
+        self.assertIn("لا تدخل الآن", card)
         self.assertIn("WAIT", card)
         self.assertIn("BUY", card)
         self.assertIn("H1:", card)
