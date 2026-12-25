@@ -1,0 +1,19 @@
+name: BTC isolated regression tests
+
+on:
+  push:
+    branches: [release/btc-only-compact-telegram-v2-20261225]
+  pull_request:
+    branches: [main]
+
+jobs:
+  btc-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -r requirements.txt
+      - run: python -m py_compile v4_bitcoin_signals.py v4_btc_quality.py v4_btc_quarterly.py v4_btc_m5_quick.py
+      - run: python -m unittest -v test_v4_bitcoin_signals.py test_v4_btc_quarterly.py test_v4_btc_m5_quick.py
