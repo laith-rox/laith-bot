@@ -276,15 +276,27 @@ def analyze_btc(now, provider):
 
     direction = _trend(h1)
     four_hour_trend = _trend(h4)
+    daily = _aggregate(h1, 1440)
+    previous_day = daily[-2] if len(daily) >= 2 else None
+    daily_context = {"previous_day": None}
+    if previous_day is not None:
+        day_range = max(previous_day.high - previous_day.low, 1e-9)
+        close_position = (previous_day.close - previous_day.low) / day_range
+        daily_side = "BUY" if previous_day.close > previous_day.open else ("SELL" if previous_day.close < previous_day.open else "WAIT")
+        daily_context = {"previous_day": {"open": previous_day.open, "high": previous_day.high,
+            "low": previous_day.low, "close": previous_day.close, "side": daily_side,
+            "close_position": round(close_position, 3)}}
     trend_context = {"h1_trend": direction, "h4_trend": four_hour_trend,
-                     "bias": direction if direction == four_hour_trend and direction != "WAIT" else "WAIT",
-                     "time": now.isoformat()}
+        "bias": direction if direction == four_hour_trend and direction != "WAIT" else "WAIT",
+        **daily_context}
     if direction == "WAIT" or four_hour_trend != direction:
-        return {"status": "WAIT", "reason": "h1_h4_not_aligned", **trend_context}
+        return {"status": "WAIT", "reason": "h1_h4_not_aligned",
+                "checks": [False, False, False, False, False, False, False], **trend_context}
     price = provider.ticker(now)
     volatility = atr(m15[-40:])
     if abs(price - m5[-1].close) > max(0.6 * volatility, price * 0.0015):
-        return {"status": "WAIT", "reason": "btc_price_moved_too_far", **trend_context}
+        return {"status": "WAIT", "reason": "btc_price_moved_too_far",
+                "checks": [True, True, False, False, False, False, False], **trend_context}
     m15_fast = ema([b.close for b in m15], 20)[-1]
     m15_slow = ema([b.close for b in m15], 50)[-1]
     five_rsi = rsi([b.close for b in m5[-70:]])
@@ -293,26 +305,20 @@ def analyze_btc(now, provider):
     local_low = min(b.low for b in recent)
     last15, last5 = m15[-1], m5[-1]
     up = direction == "BUY"
-    confirmation = (
-        (last15.close > local_high + 0.1 * volatility or
-         (last15.low <= m15_fast and last15.close > m15_fast))
-        if up else
+    confirmation = ((last15.close > local_high + 0.1 * volatility or
+        (last15.low <= m15_fast and last15.close > m15_fast)) if up else
         (last15.close < local_low - 0.1 * volatility or
-         (last15.high >= m15_fast and last15.close < m15_fast))
-    )
-    checks = [
-        True,  # H1 direction, mandatory
-        True,  # H4 direction, mandatory
+        (last15.high >= m15_fast and last15.close < m15_fast)))
+    checks = [direction == ("BUY" if up else "SELL"),
+        four_hour_trend == ("BUY" if up else "SELL"),
         (m15_fast > m15_slow) if up else (m15_fast < m15_slow),
         (last15.close > last15.open) if up else (last15.close < last15.open),
         (last5.close > last5.open) if up else (last5.close < last5.open),
-        (48 <= five_rsi <= 72) if up else (28 <= five_rsi <= 52),
-        confirmation,
-    ]
+        (48 <= five_rsi <= 72) if up else (28 <= five_rsi <= 52), confirmation]
     score = sum(checks)
-    if score < 6 or not confirmation:
+    if score < 5 or not checks[0] or not checks[1] or not confirmation:
         return {"status": "WAIT", "reason": "btc_conditions_not_met", "score": score,
-                **trend_context}
+                "checks": checks, **trend_context}
 
     quality = quality_gate(
         now, direction, price, m5, m15, volatility,
@@ -330,7 +336,7 @@ def analyze_btc(now, provider):
         "status": "SIGNAL", "side": direction, "score": score,
         **trend_context,
         "entry": price, "sl": risk["sl"], "tp1": risk["tp1"], "tp2": risk["tp2"],
-        "atr15": volatility, "time": now.isoformat(),
+        "atr15": volatility, "checks": checks,
         "liquidity": quality["liquidity"],
         "volume_ratio": quality["volume"]["ratio"],
         "spot_spread_bps": quality["book"]["spread_bps"],
@@ -344,19 +350,19 @@ def analyze_btc(now, provider):
 
 def _message(signal, now):
     """Compact premium Telegram card; levels are spot references, not broker quotes."""
-    local = now.astimezone(LOCAL)
     side = "🟢 BUY" if signal["side"] == "BUY" else "🔴 SELL"
     return (
-        "<b>₿ BITCOIN  /  CORE · M15</b>\n"
+        "<b>₿ البيتكوين | الإشارة الرئيسية · M15</b>\n"
         f"<b>{side}</b>  ·  <b>{signal['score']}/7</b>\n"
         "━━━━━━━━━━━━━━\n"
-        f"<code>ENTRY</code>  <b>${signal['entry']:,.2f}</b>\n"
-        f"<code>STOP </code>  <b>${signal['sl']:,.2f}</b>\n"
-        f"<code>TP 01</code>  <b>${signal['tp1']:,.2f}</b>\n"
-        f"<code>TP 02</code>  <b>${signal['tp2']:,.2f}</b>\n"
+        f"<code>الدخول</code>  <b>${signal['entry']:,.2f}</b>\n"
+        f"<code>وقف الخسارة</code>  <b>${signal['sl']:,.2f}</b>\n"
+        f"<code>الهدف الأول</code>  <b>${signal['tp1']:,.2f}</b>\n"
+        f"<code>الهدف الثاني</code>  <b>${signal['tp2']:,.2f}</b>\n"
         "━━━━━━━━━━━━━━\n"
-        f"<code>H4 · H1 · M15 · M5</code>  |  {local.strftime('%I:%M %p')} · فلسطين\n"
-        "<i>Coinbase Spot · سعر مرجعي قد يختلف عن JustMarkets · تنفيذ يدوي فقط</i>"
+        "<code>H4 · H1 · M15 · M5</code>\n"
+        + "\\n".join(("✅" if ok else "❌") + " " + label for ok, label in zip(signal.get("checks", []), ["اتجاه H1", "اتجاه H4", "اتجاه M15", "شمعة M15", "شمعة M5", "مؤشر RSI", "كسر أو إعادة اختبار"])) + "\\n"
+        + "<i>سعر مرجعي · تنفيذ يدوي فقط</i>"
     )
 
 class BitcoinSignalPublisher:
