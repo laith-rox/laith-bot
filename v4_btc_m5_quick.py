@@ -155,31 +155,24 @@ def analyze_quick(now, provider):
 
 
 def message_quick(signal, now):
+    """Compact premium card for the independent M5 quick lane."""
     local = now.astimezone(LOCAL)
-    direction = "🟢 شراء BUY" if signal["side"] == "BUY" else "🔴 بيع SELL"
-    period = "صباحًا" if local.hour < 12 else "مساءً"
-    warning = "⚠️ الحركة عكس اتجاه M15؛ مخاطرة تصحيح قصيرة أعلى.\n" if signal["counter_m15"] else ""
-    from datetime import datetime
-    end_time = datetime.fromisoformat(signal["candle_end"]).astimezone(LOCAL)
-    end_period = "صباحًا" if end_time.hour < 12 else "مساءً"
+    side = "🟢 BUY" if signal["side"] == "BUY" else "🔴 SELL"
+    warning = "⚠️ <i>عكس ميل M15</i>\n" if signal.get("counter_m15") else ""
     return (
-        "₿ <b>BTC/USD — إشارة سريعة M5</b>\n"
-        f"📍 <b>{direction}</b> | {signal['score']}/6 شروط\n"
-        f"💵 دخول مرجعي Coinbase: <b>{signal['entry']:,.2f}$</b>\n"
-        f"🛑 وقف مرجعي: <b>{signal['sl']:,.2f}$</b>\n"
-        f"🎯 هدف 1: <b>{signal['tp1']:,.2f}$</b>\n"
-        f"🎯 هدف 2: <b>{signal['tp2']:,.2f}$</b>\n"
-        f"📊 شراء {signal['buy_score']}/6 | بيع {signal['sell_score']}/6"
-        f" | RSI: {signal['rsi']} | حجم: {signal['volume_ratio']}×\n"
-        f"🕔 آخر شمعة M5 مغلقة: {end_time.strftime('%I:%M')} {end_period} فلسطين\n"
-        f"🧭 M15: {signal['m15_bias']} | ATR M5: {signal['atr5']:,.2f}$\n"
+        "<b>₿ BITCOIN  /  QUICK · M5</b>\n"
+        f"<b>{side}</b>  ·  <b>{signal['score']}/6</b>\n"
+        "━━━━━━━━━━━━━━\n"
+        f"<code>ENTRY</code>  <b>\${signal['entry']:,.2f}</b>\n"
+        f"<code>STOP </code>  <b>\${signal['sl']:,.2f}</b>\n"
+        f"<code>TP 01</code>  <b>\${signal['tp1']:,.2f}</b>\n"
+        f"<code>TP 02</code>  <b>\${signal['tp2']:,.2f}</b>\n"
+        "━━━━━━━━━━━━━━\n"
+        f"<code>M15 {signal['m15_bias']} · RSI {signal['rsi']} · VOL {signal['volume_ratio']}×</code>\n"
         f"{warning}"
-        f"🕘 {local.strftime('%I:%M')} {period} — فلسطين (19:00–23:00)\n"
-        "📄 إشارة بحثية للمتابعة اليدوية فقط. Coinbase Spot ليس سعر JustMarkets؛ "
-        "السبريد والرسوم الخاصة بوسيطك غير معروفة.\n"
-        "⛔ لا تنفّذ تلقائيًا ولا تعتبر نجاح الصفقة مضمونًا."
+        f"{local.strftime('%I:%M %p')} · فلسطين 19:00–23:00\n"
+        "<i>Coinbase Spot · مرجع سعري فقط · تنفيذ يدوي</i>"
     )
-
 
 class BTCQuickPublisher:
     """Independent 5m scan, no order APIs, no reuse of the main BTC trade journal."""
