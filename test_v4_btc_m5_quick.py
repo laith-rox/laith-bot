@@ -138,7 +138,7 @@ class M5QuickTests(unittest.TestCase):
             runner.provider = Provider(self.now + timedelta(minutes=5), "BUY")
             self.assertEqual(runner.cycle(self.now + timedelta(minutes=5)), "cooldown")
         self.assertEqual(len(self.telegram.sent), 1)
-        self.assertIn("QUICK · M5", self.telegram.sent[0])
+        self.assertIn("فرصة سريعة · M5", self.telegram.sent[0])
         self.assertIn("STOP", self.telegram.sent[0])
         self.assertIn("فلسطين", self.telegram.sent[0])
         self.assertIsNone(self.store.get("v4_btc_observed_active"))
