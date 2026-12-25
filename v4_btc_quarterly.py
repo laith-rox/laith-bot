@@ -150,7 +150,7 @@ def quarterly_message(now, state, preview, note=None):
         reason = "السعر ابتعد عن نقطة الرصد"
     return (
         "<b>₿ BITCOIN  /  STATUS · M15</b>\n"
-        "<b>⏸ WAIT  ·  لا دخول الآن</b>\n"
+        "<b>⏸ WAIT  ·  لا تدخل الآن</b>\n"
         f"الميل: <b>{bias}</b>  |  H1: {_trend_label(state.get('h1_trend'))}  ·  H4: {_trend_label(state.get('h4_trend'))}\n"
         f"السبب: {reason}\n"
         f"{local.strftime('%I:%M %p')} · فلسطين\n"
