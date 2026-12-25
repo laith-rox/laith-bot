@@ -169,5 +169,40 @@ class BitcoinSignalsTests(unittest.TestCase):
         self.assertEqual(len(self.telegram.messages), 1)
 
 
+    def test_stale_coinbase_m5_uses_fresh_binance_fallback(self):
+        now = self.now + timedelta(seconds=30)
+        final_start = int(now.timestamp() // 300) * 300 - 300
+        recent = []
+        for i in range(100):
+            stamp = final_start - 300 * (99 - i)
+            opened = 100000.0 + i * 10
+            recent.append((stamp, opened, opened + 20, opened - 10, opened + 15, 12.5))
+        stale_rows = [
+            [stamp - 1800, low, high, opened, close, volume]
+            for stamp, opened, high, low, close, volume in recent
+        ]
+        binance_rows = [
+            [stamp * 1000, str(opened), str(high), str(low), str(close),
+             str(volume), stamp * 1000 + 299999]
+            for stamp, opened, high, low, close, volume in recent
+        ]
+
+        class Response:
+            status_code = 200
+            def __init__(self, payload):
+                self.payload = payload
+            def json(self):
+                return self.payload
+
+        from v4_bitcoin_signals import CoinbaseBTC
+        from unittest.mock import Mock
+        provider = CoinbaseBTC(session=Mock())
+        provider.session.get.side_effect = [Response(stale_rows), Response(binance_rows)]
+        bars = provider.candles(now, 5)
+        self.assertEqual(len(bars), 100)
+        self.assertEqual(provider.session.get.call_count, 2)
+        self.assertEqual(bars[-1].close, recent[-1][4])
+
+
 if __name__ == "__main__":
     unittest.main()
