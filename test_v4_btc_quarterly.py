@@ -57,7 +57,7 @@ class WeakQuarterlyTests(unittest.TestCase):
         self.assertIn("WAIT", card)
         self.assertIn("BUY", card)
         self.assertIn("H1:", card)
-        self.assertIn("STATUS · M15", card)
+        self.assertIn("حالة السوق · M15", card)
         self.assertIn("مراقبة فقط", card)
 
     def test_symmetric_sell_when_lower_timeframes_actually_bearish(self):
