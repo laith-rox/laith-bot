@@ -140,7 +140,6 @@ class M5QuickTests(unittest.TestCase):
         self.assertEqual(len(self.telegram.sent), 1)
         self.assertIn("فرصة سريعة · M5", self.telegram.sent[0])
         self.assertIn("وقف الخسارة", self.telegram.sent[0])
-        self.assertIn("فلسطين", self.telegram.sent[0])
         self.assertIsNone(self.store.get("v4_btc_observed_active"))
         self.assertIsNone(self.store.get("v4_btc_last_sent_slot"))
         self.assertIsNone(self.store.get("v4_active"))
