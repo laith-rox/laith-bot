@@ -155,8 +155,12 @@ class CoinbaseBTC:
             volumes[stamp] = volume
 
         bars = _bars(normalized, minutes, now)
-        require_fresh(bars, now, 600 if minutes == 5 else 3900)
-        _continuous_recent(bars, 24 if minutes == 5 else 60)
+        try:
+            require_fresh(bars, now, 150 if minutes == 5 else 3900)
+            _continuous_recent(bars, 24 if minutes == 5 else 60)
+        except DataError as exc:
+            LOG.error("btc_binance_fallback_rejected interval=%s reason=%s", interval, exc)
+            raise DataError("btc_binance_" + str(exc)) from None
         if minutes == 5:
             self.last_volumes = [volumes.get(int(bar.start.timestamp())) for bar in bars]
             self.last_5m_bars = bars
@@ -190,10 +194,10 @@ class CoinbaseBTC:
                         if not math.isfinite(amount) or amount < 0:
                             raise DataError("btc_volume_invalid")
                         volume_by_stamp[stamp] = amount
-            require_fresh(bars, now, 600 if minutes == 5 else 3900)
+            require_fresh(bars, now, 150 if minutes == 5 else 3900)
             _continuous_recent(bars, 24 if minutes == 5 else 60)
         except DataError as exc:
-            if str(exc) not in {"btc_recent_data_gap", "btc_insufficient_history"}:
+            if str(exc) not in {"btc_recent_data_gap", "btc_insufficient_history", "market_closed_candles_stale", "market_no_closed_candles"}:
                 raise
             LOG.warning("btc_coinbase_candle_gap fallback=binance reason=%s", exc)
             return self._binance_candles(now, minutes)
