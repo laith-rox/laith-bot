@@ -136,26 +136,41 @@ def weak_preview(now, provider, state, aggregate):
 
 
 def quarterly_message(now, state, preview, note=None):
-    """Short NO-ENTRY status card; never presents hypothetical levels as a trade."""
+    """Readable Arabic RTL NO-ENTRY card; never presents research as a trade."""
     from zoneinfo import ZoneInfo
     side = preview.get("side", "WAIT")
     bias = "شراء" if side == "BUY" else "بيع" if side == "SELL" else "محايد"
-    reason = REASONS.get(str(state.get("reason")), "الشروط غير مكتملة")
-    if reason not in REASONS.values():
-        reason = "البيانات أو شروط الدخول غير مكتملة"
+    reason = REASONS.get(str(state.get("reason")), "الشروط الفنية غير مكتملة")
     if note == "cooldown":
-        reason = "إشارة مكررة ضمن فترة التهدئة"
+        reason = "إشارة سابقة ضمن فترة التهدئة"
     elif note == "active_observation":
         reason = "هناك إشارة سابقة قيد المتابعة"
     elif note == "price_moved":
-        reason = "السعر ابتعد عن نقطة الرصد"
-    return (
-        "<b>₿ البيتكوين | حالة السوق · M15</b>\n"
-        "<b>⏸ انتظار · لا تدخل الآن</b>\n"
-        f"الميل: <b>{bias}</b>  |  الساعة: {_trend_label(state.get('h1_trend'))}  ·  4 ساعات: {_trend_label(state.get('h4_trend'))}\n"
-        f"حالة السوق: <b>{state.get('market_regime', {}).get('label_ar', 'غير متاح')}</b>\n"
-        f"السبب: {reason}\n"
-        + ("\n".join(("✅" if ok else "❌") + " " + label for ok, label in zip(state.get("checks", []), CHECK_LABELS_AR)) + "\n" if state.get("checks") else "")
-        + "<i>مراقبة فقط · لا توجد صفقة مؤكدة</i>"
+        reason = "السعر ابتعد عن منطقة الدخول"
+    local_time = now.astimezone(ZoneInfo("Asia/Hebron")).strftime("%H:%M")
+    trends = {"BUY": "شراء", "SELL": "بيع", "WAIT": "انتظار"}
+    market = state.get("market_regime", {}).get("label_ar", "غير متاح")
+    checks = "\\n".join(
+        ("✅" if ok else "❌") + " " + label
+        for ok, label in zip(state.get("checks", []), CHECK_LABELS_AR)
     )
-
+    votes = ""
+    if preview.get("buy_votes") is not None and preview.get("sell_votes") is not None:
+        votes = (
+            f"⚖️ <b>التصويت:</b> شراء {preview['buy_votes']} / "
+            f"بيع {preview['sell_votes']} — من 7\\n"
+        )
+    return (
+        "<b>₿ BTC/USD | حالة السوق · M15</b>\\n"
+        "<b>⏸ انتظار — لا تدخل الآن</b>\\n"
+        "━━━━━━━━━━━━━━\\n"
+        f"🧭 <b>الميل الحالي:</b> {bias}\\n"
+        f"🕒 <b>اتجاه الساعة:</b> {trends.get(state.get('h1_trend'), 'غير متاح')}\\n"
+        f"⏱ <b>اتجاه 4 ساعات:</b> {trends.get(state.get('h4_trend'), 'غير متاح')}\\n"
+        f"🌐 <b>حالة السوق:</b> {market}\\n"
+        + votes
+        + f"🟡 <b>سبب عدم الدخول:</b> {reason}\\n"
+        + ("<b>فحص الشروط السبعة:</b>\\n" + checks + "\\n" if checks else "")
+        + f"🕰 <b>وقت الرصد:</b> {local_time} — توقيت فلسطين\\n"
+        + "<i>مراقبة فقط · لا توجد صفقة مؤكدة أو تنفيذ آلي.</i>"
+    )
