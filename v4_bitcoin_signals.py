@@ -301,12 +301,12 @@ def analyze_btc(now, provider):
         **daily_context, "reversal": reversal}
     if direction == "WAIT" or four_hour_trend != direction:
         return {"status": "WAIT", "reason": "h1_h4_not_aligned",
-                "checks": [False, False, False, False, False, False, False], **trend_context}
+                "score": 0, "checks": [False] * 8, **trend_context}
     price = provider.ticker(now)
     volatility = atr(m15[-40:])
     if abs(price - m5[-1].close) > max(0.6 * volatility, price * 0.0015):
         return {"status": "WAIT", "reason": "btc_price_moved_too_far",
-                "checks": [True, False, False, False, False, False, False, False], **trend_context}
+                "score": 1, "checks": [True] + [False] * 7, **trend_context}
     volumes = getattr(provider, "last_volumes", None)
     # First score the seven observable conditions. The independent market-quality
     # gate is then applied as a hard safety veto and becomes condition seven.
@@ -335,7 +335,7 @@ def analyze_btc(now, provider):
     midpoint = (quality["book"]["bid"] + quality["book"]["ask"]) / 2
     if abs(midpoint - price) / midpoint > .001:
         return {"status": "WAIT", "reason": "btc_quote_orderbook_mismatch", "score": score,
-                **trend_context}
+                "checks": checks, **trend_context}
     risk = quality["risk"]
     return {
         "status": "SIGNAL", "side": direction, "score": score,
