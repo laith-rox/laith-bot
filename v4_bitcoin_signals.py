@@ -365,14 +365,14 @@ def _reversal_message(reversal):
     base = "شراء" if reversal.get("base") == "BUY" else "بيع" if reversal.get("base") == "SELL" else "غير واضح"
     trends = {"BUY": "شراء", "SELL": "بيع", "WAIT": "انتظار"}
     return (
-        "<b>⚠️ إنذار انعكاس البيتكوين</b>\\n"
-        f"🔎 <b>نوع الحركة:</b> {reversal.get('kind', 'مراقبة')}\\n"
-        f"📈 <b>الاتجاه الحالي:</b> {base}\\n"
-        f"🔄 <b>الاتجاه المحتمل:</b> {side_ar}\\n"
-        f"💪 <b>قوة الإشارات:</b> {reversal.get('strength', 0)}%\\n"
-        f"🕒 <b>اتجاه الساعة:</b> {trends.get(reversal.get('h1'), '—')}\\n"
-        f"⏱ <b>اتجاه 4 ساعات:</b> {trends.get(reversal.get('h4'), '—')}\\n"
-        f"📊 <b>RSI:</b> {reversal.get('rsi5', '—')}\\n"
+        "<b>⚠️ إنذار انعكاس البيتكوين</b>\n"
+        f"🔎 <b>نوع الحركة:</b> {reversal.get('kind', 'مراقبة')}\n"
+        f"📈 <b>الاتجاه الحالي:</b> {base}\n"
+        f"🔄 <b>الاتجاه المحتمل:</b> {side_ar}\n"
+        f"💪 <b>قوة الإشارات:</b> {reversal.get('strength', 0)}%\n"
+        f"🕒 <b>اتجاه الساعة:</b> {trends.get(reversal.get('h1'), '—')}\n"
+        f"⏱ <b>اتجاه 4 ساعات:</b> {trends.get(reversal.get('h4'), '—')}\n"
+        f"📊 <b>RSI:</b> {reversal.get('rsi5', '—')}\n"
         "<i>تقدير فني للمراقبة فقط، وليس احتمالًا إحصائيًا مضمونًا. لا يوجد تنفيذ آلي.</i>"
     )
 
@@ -385,33 +385,33 @@ def _message(signal, now):
     entry_high = signal.get("entry_high", entry)
     invalidation = signal.get("invalidation_level")
     regime = signal.get("market_regime", {}).get("label_ar", "غير متاح")
-    checks = "\\n".join(
+    checks = "\n".join(
         ("✅" if ok else "❌") + " " + label
         for ok, label in zip(signal.get("checks", []), CHECK_LABELS_AR)
     )
     invalidation_line = (
-        f"🧱 <b>إلغاء الفكرة:</b> إغلاق M15 خلف <b>${invalidation:,.2f}</b>\\n"
+        f"🧱 <b>إلغاء الفكرة:</b> إغلاق M15 خلف <b>${invalidation:,.2f}</b>\n"
         if invalidation is not None else ""
     )
     local_time = now.astimezone(LOCAL).strftime("%H:%M")
     return (
-        "<b>₿ BTC/USD | الإشارة الرئيسية · M15</b>\\n"
-        f"<b>{side}  ·  {signal['score']}/7 شروط</b>\\n"
-        "━━━━━━━━━━━━━━\\n"
-        f"📍 <b>منطقة الدخول:</b> <b>${entry_low:,.2f} – ${entry_high:,.2f}</b>\\n"
-        f"💵 <b>السعر المرجعي:</b> <b>${entry:,.2f}</b>\\n"
-        f"🧭 <b>طريقة الدخول:</b> {signal.get('entry_mode', 'بعد التأكيد')}\\n"
-        f"🛑 <b>وقف الخسارة:</b> <b>${signal['sl']:,.2f}</b>\\n"
-        f"🎯 <b>الهدف الأول:</b> <b>${signal['tp1']:,.2f}</b>\\n"
-        f"🎯 <b>الهدف الثاني:</b> <b>${signal['tp2']:,.2f}</b>\\n"
-        f"🏁 <b>الهدف الثالث:</b> <b>${signal.get('tp3', signal['tp2']):,.2f}</b>\\n"
+        "<b>₿ البيتكوين | الإشارة الرئيسية · M15</b>\n"
+        f"<b>{side}  ·  {signal['score']}/7 شروط</b>\n"
+        "━━━━━━━━━━━━━━\n"
+        f"📍 <b>منطقة الدخول:</b> <b>${entry_low:,.2f} – ${entry_high:,.2f}</b>\n"
+        f"💵 <b>السعر المرجعي:</b> <b>${entry:,.2f}</b>\n"
+        f"🧭 <b>طريقة الدخول:</b> {signal.get('entry_mode', 'بعد التأكيد')}\n"
+        f"🛑 <b>وقف الخسارة SL:</b> <b>${signal['sl']:,.2f}</b>\n"
+        f"🎯 <b>الهدف الأول:</b> <b>${signal['tp1']:,.2f}</b>\n"
+        f"🎯 <b>الهدف الثاني:</b> <b>${signal['tp2']:,.2f}</b>\n"
+        f"🏁 <b>الهدف الثالث:</b> <b>${signal.get('tp3', signal['tp2']):,.2f}</b>\n"
         + invalidation_line
-        + "━━━━━━━━━━━━━━\\n"
-        f"🌐 <b>حالة السوق:</b> {regime}\\n"
-        f"🕒 <b>وقت الإشارة:</b> {local_time} — توقيت فلسطين\\n"
-        "<b>فحص الشروط السبعة:</b>\\n"
-        + (checks + "\\n" if checks else "")
-        + "📌 Coinbase Spot — سعر مرجعي فقط\\n"
+        + "━━━━━━━━━━━━━━\n"
+        f"🌐 <b>حالة السوق:</b> {regime}\n"
+        f"🕒 <b>وقت الإشارة:</b> {local_time} — توقيت فلسطين\n"
+        "<b>فحص الشروط السبعة:</b>\n"
+        + (checks + "\n" if checks else "")
+        + "📌 Coinbase Spot — سعر مرجعي فقط\n"
         + "<i>توصية للمراجعة والتنفيذ اليدوي فقط.</i>"
     )
 
