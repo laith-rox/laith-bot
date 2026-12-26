@@ -1,0 +1,112 @@
+"""Seven-condition BTC decision brain. Research/manual alerts only; never places orders."""
+from statistics import median
+
+from engine import ema, rsi
+
+
+CHECK_LABELS_AR = [
+    "اتجاه H1 وH4",
+    "سحب السيولة",
+    "كسر هيكل السوق",
+    "شمعة اندفاع",
+    "إعادة اختبار",
+    "الزخم والحجم",
+    "توقيت M5 والمخاطرة",
+]
+
+
+def evaluate_seven_conditions(side, h1, h4, m15, m5, volumes, atr15, quality_ok):
+    """Return auditable evidence. Trend, structure, trigger and risk are hard gates.
+
+    The score is evidence count, not a probability. A candidate needs >=5/7,
+    aligned H1/H4, a confirmed structure break, and either impulse or retest.
+    The independent quality gate remains a final safety veto.
+    """
+    if side not in ("BUY", "SELL") or min(len(h1), len(h4), len(m15), len(m5)) < 55:
+        return {"score": 0, "checks": [False] * 7, "eligible": False,
+                "reason": "history_or_direction_unavailable", "details": {}}
+
+    up = side == "BUY"
+    h1v = [b.close for b in h1]
+    h4v = [b.close for b in h4]
+    m15v = [b.close for b in m15]
+    trend_h1 = (ema(h1v, 20)[-1] > ema(h1v, 50)[-1] and ema(h1v, 20)[-1] > ema(h1v, 20)[-4]) if up else (ema(h1v, 20)[-1] < ema(h1v, 50)[-1] and ema(h1v, 20)[-1] < ema(h1v, 20)[-4])
+    trend_h4 = (ema(h4v, 20)[-1] > ema(h4v, 50)[-1] and ema(h4v, 20)[-1] > ema(h4v, 20)[-4]) if up else (ema(h4v, 20)[-1] < ema(h4v, 50)[-1] and ema(h4v, 20)[-1] < ema(h4v, 20)[-4])
+    trend_ok = bool(trend_h1 and trend_h4)
+
+    # Liquidity: sweep/reclaim or a clean break-and-hold around prior range.
+    ref = m15[-14:-2]
+    prior_high = max(b.high for b in ref)
+    prior_low = min(b.low for b in ref)
+    last2 = m15[-2:]
+    last = last2[-1]
+    pad = max(atr15 * .07, last.close * .00005)
+    if up:
+        liquidity = ((last.low < prior_low - pad and last.close > prior_low)
+                     or (last.close > prior_high + pad and last2[0].close > prior_high))
+    else:
+        liquidity = ((last.high > prior_high + pad and last.close < prior_high)
+                     or (last.close < prior_low - pad and last2[0].close < prior_low))
+
+    # Structure break: close beyond the prior swing range, excluding trigger bars.
+    structure_ref = m15[-15:-3]
+    swing_high = max(b.high for b in structure_ref)
+    swing_low = min(b.low for b in structure_ref)
+    structure = last.close > swing_high + .05 * atr15 if up else last.close < swing_low - .05 * atr15
+
+    # Impulse: real candle body and close near its directional extreme.
+    span = max(last.high - last.low, 1e-9)
+    body = abs(last.close - last.open)
+    close_pos = (last.close - last.low) / span
+    impulse = body >= .55 * atr15 and (close_pos >= .72 if up else close_pos <= .28)
+
+    # Retest: a recent candle tests the broken swing within tolerance and closes back through it.
+    retest = False
+    level = swing_high if up else swing_low
+    for bar in m15[-3:]:
+        if up:
+            touched = bar.low <= level + .18 * atr15
+            held = bar.close > level and bar.close > bar.open
+        else:
+            touched = bar.high >= level - .18 * atr15
+            held = bar.close < level and bar.close < bar.open
+        if touched and held:
+            retest = True
+            break
+
+    # Momentum + actual traded volume; missing volume is not silently replaced.
+    fast = ema(m15v, 20)[-1]
+    slow = ema(m15v, 50)[-1]
+    rsi5 = rsi([b.close for b in m5[-70:]])
+    momentum = (fast > slow and 50 <= rsi5 <= 72) if up else (fast < slow and 28 <= rsi5 <= 50)
+    volume_ok = False
+    volume_ratio = None
+    if volumes is not None and len(volumes) >= 22:
+        try:
+            sample = [float(v) for v in volumes[-22:]]
+            if all(v >= 0 for v in sample):
+                baseline = median(sample[-21:-1])
+                if baseline > 0:
+                    volume_ratio = sample[-1] / baseline
+                    volume_ok = volume_ratio >= .8
+        except (TypeError, ValueError, OverflowError):
+            pass
+    momentum_volume = bool(momentum and volume_ok)
+
+    # Last condition is deliberately a hard quality gate: M5 timing, spread,
+    # order-book sanity and a viable volatility-adjusted risk/reward.
+    checks = [trend_ok, bool(liquidity), bool(structure), bool(impulse),
+              bool(retest), bool(momentum_volume), bool(quality_ok)]
+    score = sum(checks)
+    hard_ok = trend_ok and bool(structure) and (bool(impulse) or bool(retest)) and bool(quality_ok)
+    eligible = bool(score >= 5 and hard_ok)
+    return {
+        "score": score, "checks": checks, "eligible": eligible,
+        "reason": None if eligible else "seven_condition_brain_not_qualified",
+        "details": {
+            "liquidity": bool(liquidity), "structure_level": level,
+            "impulse": bool(impulse), "retest": bool(retest),
+            "rsi5": round(float(rsi5), 2), "volume_ratio": round(volume_ratio, 3) if volume_ratio is not None else None,
+            "trend_h1": bool(trend_h1), "trend_h4": bool(trend_h4),
+        },
+    }
