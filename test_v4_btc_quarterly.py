@@ -59,6 +59,10 @@ class WeakQuarterlyTests(unittest.TestCase):
         self.assertIn("الساعة:", card)
         self.assertIn("حالة السوق · M15", card)
         self.assertIn("مراقبة فقط", card)
+        self.assertIn("🧭 <b>الميل الحالي:</b>", card)
+        self.assertIn("🟡 <b>سبب عدم الدخول:</b>", card)
+        self.assertIn("توقيت فلسطين", card)
+        self.assertNotIn("<code>", card)
 
     def test_symmetric_sell_when_lower_timeframes_actually_bearish(self):
         self.provider.bars = [
