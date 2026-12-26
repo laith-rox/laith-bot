@@ -157,7 +157,7 @@ class CoinbaseBTC:
         bars = _bars(normalized, minutes, now)
         try:
             require_fresh(bars, now, 150 if minutes == 5 else 3900)
-            _continuous_recent(bars, 3)
+            _continuous_recent(bars, 3 if minutes == 5 else 2)
         except DataError as exc:
             LOG.error("btc_binance_fallback_rejected interval=%s reason=%s", interval, exc)
             raise DataError("btc_binance_" + str(exc)) from None
@@ -267,8 +267,8 @@ def analyze_btc(now, provider):
     m5 = provider.candles(now, 5)
     h1 = provider.candles(now, 60)
     m15, h4 = _aggregate(m5, 15), _aggregate(h1, 240)
-    _continuous_recent(m15, 3)
-    _continuous_recent(h4, 3)
+    _continuous_recent(m15, 1)
+    _continuous_recent(h4, 1)
     volatility_watch = atr(m15[-40:])
     reversal = reversal_watch(h1, h4, m15, m5, volatility_watch)
     if (now - m15[-1].end).total_seconds() > 1200:
