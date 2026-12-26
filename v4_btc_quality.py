@@ -162,12 +162,13 @@ def dynamic_risk(price, side, volatility, spread_bps, session):
     stop = price - side_sign * risk_distance
     tp1 = price + side_sign * risk_distance * 1.8
     tp2 = price + side_sign * risk_distance * 2.8
-    if min(stop, tp1, tp2) <= 0:
+    tp3 = price + side_sign * risk_distance * 3.8
+    if min(stop, tp1, tp2, tp3) <= 0:
         return {"status": "WAIT", "reason": "btc_invalid_levels"}
     rr_after_spread = (1.8 * risk_distance - spread_cost) / (risk_distance + spread_cost)
     if rr_after_spread < 1.55:
         return {"status": "WAIT", "reason": "btc_spread_adjusted_rr_low"}
-    return {"status": "OK", "sl": stop, "tp1": tp1, "tp2": tp2,
+    return {"status": "OK", "sl": stop, "tp1": tp1, "tp2": tp2, "tp3": tp3,
             "rr_reference": round(rr_after_spread, 2), "volatility_regime": "HIGH" if ratio > .012 else "NORMAL",
             "sl_distance": risk_distance}
 
