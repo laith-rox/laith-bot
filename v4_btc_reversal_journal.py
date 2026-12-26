@@ -92,8 +92,7 @@ def advance_reversal_observations(store, reversal, now):
             invalidated = (close > item["reference_high"] + .10 * item["atr15"]
                            if base == "BUY" else
                            close < item["reference_low"] - .10 * item["atr15"])
-            target_hit = (low <= item["target_high"] if base == "BUY"
-                          else high >= item["target_low"])
+            target_hit = (low <= item["target_high"] and high >= item["target_low"])
             if invalidated and target_hit:
                 item["outcome"] = "SAME_BAR_AMBIGUOUS"
             elif h1 == item["side"] and h4 == item["side"]:
@@ -115,7 +114,9 @@ def advance_reversal_observations(store, reversal, now):
         else:
             item["closed"] = float(now.timestamp())
             changed += 1
-        by_id[item["id"]].update(item)
+        stored = by_id.get(item.get("id"))
+        if stored is not None:
+            stored.update(item)
     store.set(ACTIVE_KEY, remaining)
     store.set(JOURNAL_KEY, journal[-MAX_RECORDS:])
     return changed
