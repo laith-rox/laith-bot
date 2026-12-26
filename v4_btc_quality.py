@@ -289,4 +289,8 @@ def reversal_watch(h1, h4, m15, m5, atr15):
             "target_price": round(target_price, 2) if target_price else None,
             "target_low": round(target_low, 2) if target_low else None,
             "target_high": round(target_high, 2) if target_high else None,
-            "target_probability": target_probability}
+            "target_probability": target_probability,
+            "bar_end": last15.end.timestamp(),
+            "bar_high": last15.high, "bar_low": last15.low,
+            "bar_close": last15.close, "atr15": atr15,
+            "reference_high": upper, "reference_low": lower}
