@@ -15,6 +15,7 @@ UTC = timezone.utc
 REASONS = {
     "h1_h4_not_aligned": "اتجاه H1 وH4 غير متوافق",
     "btc_conditions_not_met": "شروط الدخول الفنية غير مكتملة",
+    "seven_condition_brain_not_qualified": "شروط عقل البيتكوين الجديد غير مكتملة",
     "btc_price_moved_too_far": "السعر ابتعد عن منطقة الدخول",
     "btc_false_breakout": "احتمال كسر وهمي",
     "btc_liquidity_not_confirmed": "السيولة أو إعادة الاختبار غير مؤكدة",
