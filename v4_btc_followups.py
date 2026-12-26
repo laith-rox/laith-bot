@@ -4,7 +4,7 @@ Only complete 5m bars strictly AFTER the alert bar are evaluated.
 Unobserved gaps and same-bar TP/SL ordering are not scored as wins/losses.
 """
 from datetime import datetime, timezone
-from math import ceil
+from math import ceil, isfinite
 
 UTC = timezone.utc
 ACTIVE_KEY = "v4_btc_observed_active"
@@ -19,17 +19,32 @@ def _journal(store, event):
 
 
 def start_observation(store, signal, now):
-    """Capture only the model signal; it does not mean a manual trade was filled."""
+    """Capture only a valid model plan; it does not mean a manual trade was filled."""
     existing = store.get(ACTIVE_KEY)
     if existing and existing.get("status") == "OPEN":
         return False
+    try:
+        side = signal["side"]
+        entry, sl = float(signal["entry"]), float(signal["sl"])
+        tp1, tp2 = float(signal["tp1"]), float(signal["tp2"])
+        tp3 = float(signal.get("tp3", signal["tp2"]))
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
+    levels = (entry, sl, tp1, tp2, tp3)
+    if (side not in ("BUY", "SELL")
+            or not all(isfinite(value) and value > 0 for value in levels)):
+        return False
+    ordered = (sl < entry < tp1 <= tp2 <= tp3 if side == "BUY"
+               else tp3 <= tp2 <= tp1 < entry < sl)
+    if not ordered:
+        return False
     observed = {
         "id": f"btc-{int(now.timestamp())}",
-        "created": float(now.timestamp()), "side": signal["side"],
-        "entry": float(signal["entry"]), "sl": float(signal["sl"]),
-        "original_sl": float(signal["sl"]),
-        "tp1": float(signal["tp1"]), "tp2": float(signal["tp2"]),
-        "tp3": float(signal.get("tp3", signal["tp2"])),
+        "created": float(now.timestamp()), "side": side,
+        "entry": entry, "sl": sl,
+        "original_sl": sl,
+        "tp1": tp1, "tp2": tp2,
+        "tp3": tp3,
         "market_regime": signal.get("market_regime", {}).get("key", "UNCLASSIFIED"),
         "session": signal.get("session", "UNCLASSIFIED"),
         "setup_score": signal.get("score"),
@@ -86,7 +101,12 @@ def btc_stats_message(store):
     events = store.get(JOURNAL_KEY) or []
     signals = [e for e in events if e.get("kind") == "SIGNAL"]
     closes = [e for e in events if e.get("kind") == "CLOSE"]
-    scored = [e for e in closes if isinstance(e.get("r_multiple"), (float, int))]
+    scored = [
+        e for e in closes
+        if not isinstance(e.get("r_multiple"), bool)
+        and isinstance(e.get("r_multiple"), (float, int))
+        and isfinite(float(e["r_multiple"]))
+    ]
     wins = [e for e in scored if e["r_multiple"] > 0]
     total_r = sum(e["r_multiple"] for e in scored)
     ambiguous = len(closes) - len(scored)
