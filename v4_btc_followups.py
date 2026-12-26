@@ -128,7 +128,7 @@ def follow_observation(store, notifier, provider, now):
             _close(store, trade, "MODEL_STOP", now, result)
             if notifier:
                 notifier.send(
-                    f"₿ نموذج متابعة BTC/USD: وصل مستوى الوقف المرجعي — {trade['sl']:,.2f}$.\\n"
+                    f"₿ نموذج متابعة BTC/USD: وصل مستوى الوقف المرجعي — {trade['sl']:,.2f}$.\n"
                     "النتيجة تحليلية فقط، لا تؤكد تنفيذ صفقة أو خسارة فعلية."
                 )
             return "stop"
@@ -138,7 +138,7 @@ def follow_observation(store, notifier, provider, now):
             _close(store, trade, "MODEL_TP3", now, gain)
             if notifier:
                 notifier.send(
-                    f"₿ نموذج متابعة BTC/USD: وصل الهدف الثالث والأخير — {trade['tp3']:,.2f}$ 🏁\\n"
+                    f"₿ نموذج متابعة BTC/USD: وصل الهدف الثالث والأخير — {trade['tp3']:,.2f}$ 🏁\n"
                     "اكتملت المتابعة الافتراضية؛ لا يثبت ذلك تنفيذ صفقة أو ربحاً فعلياً."
                 )
             return "tp3"
@@ -164,8 +164,8 @@ def follow_observation(store, notifier, provider, now):
                               if trade["tp2_seen"] else
                               f"الوقف النموذجي أصبح عند الدخول {trade['entry']:,.2f}$.")
                 sent = notifier.send(
-                    "₿ BTC/USD: " + " + ".join(milestones) + " ✅\\n"
-                    + "🛡️ " + protection + "\\n"
+                    "₿ BTC/USD: " + " + ".join(milestones) + " ✅\n"
+                    + "🛡️ " + protection + "\n"
                     + "تحديث افتراضي للمتابعة فقط؛ لا يتم تحريك أي أمر حقيقي."
                 )
                 if new_tp1 and sent is True:
