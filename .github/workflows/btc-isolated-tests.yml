@@ -2,7 +2,7 @@ name: BTC isolated regression tests
 
 on:
   push:
-    branches: [release/btc-only-compact-telegram-v2-20261225, feature/btc-seven-condition-brain-20261226, feature/btc-brain-2-regime-lifecycle-20261226]
+    branches: [release/btc-only-compact-telegram-v2-20261225, feature/btc-seven-condition-brain-20261226, feature/btc-brain-2-regime-lifecycle-20261226, feature/btc-arabic-telegram-layout-20261226]
   pull_request:
     branches: [main, release/btc-only-compact-telegram-v2-20261225]
 
