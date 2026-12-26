@@ -366,7 +366,7 @@ def _reversal_message(reversal):
     trends = {"BUY": "شراء", "SELL": "بيع", "WAIT": "انتظار"}
     low, high = reversal.get("target_low"), reversal.get("target_high")
     target = (
-        f"🎯 <b>منطقة وصول التصحيح:</b> <b>\${low:,.2f} – \${high:,.2f}</b>\n"
+        f"🎯 <b>منطقة وصول التصحيح:</b> <b>${low:,.2f} – ${high:,.2f}</b>\n"
         if low is not None and high is not None else
         "🎯 <b>منطقة الوصول:</b> غير متاحة — لا توجد بيانات كافية\n"
     )
