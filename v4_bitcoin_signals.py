@@ -416,10 +416,10 @@ def _message(signal, now):
         rr = abs(target - entry) / risk_distance if risk_distance > 0 and target is not None else None
         if rr is not None:
             rr_lines.append(f"{label}: 1:{rr:.2f}")
-    rr_line = "📐 <b>العائد مقابل المخاطرة:</b> " + " · ".join(rr_lines) + "\\n" if rr_lines else ""
+    rr_line = "📐 <b>العائد مقابل المخاطرة:</b> " + " · ".join(rr_lines) + "\n" if rr_lines else ""
     return (
-        "<b>₿ البيتكوين | الإشارة الرئيسية · M15</b>\\n"
-        f"<b>{side}  ·  {signal['score']}/8 شروط</b>\\n"
+        "<b>₿ البيتكوين | الإشارة الرئيسية · M15</b>\n"
+        f"<b>{side}  ·  {signal['score']}/8 شروط</b>\n"
         "━━━━━━━━━━━━━━\n"
         f"📍 <b>منطقة الدخول:</b> <b>${entry_low:,.2f} – ${entry_high:,.2f}</b>\n"
         f"💵 <b>السعر المرجعي:</b> <b>${entry:,.2f}</b>\n"
@@ -428,11 +428,12 @@ def _message(signal, now):
         f"🎯 <b>الهدف الأول:</b> <b>${signal['tp1']:,.2f}</b>\n"
         f"🎯 <b>الهدف الثاني:</b> <b>${signal['tp2']:,.2f}</b>\n"
         f"🏁 <b>الهدف الثالث:</b> <b>${signal.get('tp3', signal['tp2']):,.2f}</b>\n"
+        + rr_line
         + invalidation_line
         + "━━━━━━━━━━━━━━\n"
         f"🌐 <b>حالة السوق:</b> {regime}\n"
         f"🕒 <b>وقت الإشارة:</b> {local_time} — توقيت فلسطين\n"
-        "<b>فحص الشروط السبعة:</b>\n"
+        "<b>فحص الشروط الثمانية:</b>\n"
         + (checks + "\n" if checks else "")
         + "📌 Coinbase Spot — سعر مرجعي فقط\n"
         + "<i>سعر مرجعي فقط · تنفيذ يدوي فقط.</i>"
