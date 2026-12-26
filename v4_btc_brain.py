@@ -60,19 +60,16 @@ def evaluate_seven_conditions(side, h1, h4, m15, m5, volumes, atr15, quality_ok)
     close_pos = (last.close - last.low) / span
     impulse = body >= .55 * atr15 and (close_pos >= .72 if up else close_pos <= .28)
 
-    # Retest: a recent candle tests the broken swing within tolerance and closes back through it.
-    retest = False
+    # Retest: the previous completed M15 bar has broken structure; the
+    # latest completed bar revisits the level and closes back in the trade direction.
     level = swing_high if up else swing_low
-    for bar in m15[-3:]:
-        if up:
-            touched = bar.low <= level + .18 * atr15
-            held = bar.close > level and bar.close > bar.open
-        else:
-            touched = bar.high >= level - .18 * atr15
-            held = bar.close < level and bar.close < bar.open
-        if touched and held:
-            retest = True
-            break
+    previous = m15[-2]
+    if up:
+        retest = (previous.close > level and last.low <= level + .18 * atr15
+                  and last.close > level and last.close > last.open)
+    else:
+        retest = (previous.close < level and last.high >= level - .18 * atr15
+                  and last.close < level and last.close < last.open)
 
     # Momentum + actual traded volume; missing volume is not silently replaced.
     fast = ema(m15v, 20)[-1]
