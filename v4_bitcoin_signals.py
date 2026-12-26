@@ -412,7 +412,7 @@ def _message(signal, now):
         "<b>فحص الشروط السبعة:</b>\n"
         + (checks + "\n" if checks else "")
         + "📌 Coinbase Spot — سعر مرجعي فقط\n"
-        + "<i>توصية للمراجعة والتنفيذ اليدوي فقط.</i>"
+        + "<i>سعر مرجعي فقط · تنفيذ يدوي فقط.</i>"
     )
 
 class BitcoinSignalPublisher:
