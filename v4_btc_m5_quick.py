@@ -160,23 +160,23 @@ def analyze_quick(now, provider):
 def message_quick(signal, now):
     """Arabic RTL premium card for the independent M5 quick lane."""
     side = "🟢 شراء" if signal["side"] == "BUY" else "🔴 بيع"
-    warning = "⚠️ <b>تنبيه:</b> الفرصة عكس ميل M15\\n" if signal.get("counter_m15") else ""
+    warning = "⚠️ <b>تنبيه:</b> الفرصة عكس ميل M15\n" if signal.get("counter_m15") else ""
     bias = {"BUY": "شراء", "SELL": "بيع", "WAIT": "انتظار"}.get(signal.get("m15_bias"), "غير واضح")
     return (
-        "<b>₿ BTC/USD | فرصة سريعة · M5</b>\\n"
-        f"<b>{side}  ·  {signal['score']}/6 شروط</b>\\n"
-        "━━━━━━━━━━━━━━\\n"
-        f"📍 <b>الدخول المرجعي:</b> <b>${signal['entry']:,.2f}</b>\\n"
-        f"🛑 <b>وقف الخسارة:</b> <b>${signal['sl']:,.2f}</b>\\n"
-        f"🎯 <b>الهدف الأول:</b> <b>${signal['tp1']:,.2f}</b>\\n"
-        f"🏁 <b>الهدف الثاني:</b> <b>${signal['tp2']:,.2f}</b>\\n"
-        "━━━━━━━━━━━━━━\\n"
-        f"🧭 <b>اتجاه 15 دقيقة:</b> {bias}\\n"
-        f"📊 <b>RSI:</b> {signal['rsi']}\\n"
-        f"📦 <b>حجم التداول:</b> {signal['volume_ratio']}×\\n"
-        f"📏 <b>ATR M5:</b> ${signal.get('atr5', 0):,.2f}\\n"
+        "<b>₿ BTC/USD | فرصة سريعة · M5</b>\n"
+        f"<b>{side}  ·  {signal['score']}/6 شروط</b>\n"
+        "━━━━━━━━━━━━━━\n"
+        f"📍 <b>الدخول المرجعي:</b> <b>${signal['entry']:,.2f}</b>\n"
+        f"🛑 <b>وقف الخسارة:</b> <b>${signal['sl']:,.2f}</b>\n"
+        f"🎯 <b>الهدف الأول:</b> <b>${signal['tp1']:,.2f}</b>\n"
+        f"🏁 <b>الهدف الثاني:</b> <b>${signal['tp2']:,.2f}</b>\n"
+        "━━━━━━━━━━━━━━\n"
+        f"🧭 <b>اتجاه 15 دقيقة:</b> {bias}\n"
+        f"📊 <b>RSI:</b> {signal['rsi']}\n"
+        f"📦 <b>حجم التداول:</b> {signal['volume_ratio']}×\n"
+        f"📏 <b>ATR M5:</b> ${signal.get('atr5', 0):,.2f}\n"
         + warning
-        + "🕒 فترة الرصد المسائية\\n"
+        + "🕒 فترة الرصد المسائية\n"
         + "<i>Coinbase Spot — سعر مرجعي فقط · تنفيذ يدوي</i>"
     )
 
