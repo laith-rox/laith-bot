@@ -204,6 +204,11 @@ class TradePlanMessageTests(unittest.TestCase):
             self.assertIn(label, message)
         self.assertIn("99,900.00", message)
         self.assertIn("103,000.00", message)
+        self.assertIn("📍 <b>منطقة الدخول:</b>", message)
+        self.assertIn("🛑 <b>وقف الخسارة:</b>", message)
+        self.assertIn("🎯 <b>الهدف الأول:</b>", message)
+        self.assertIn("🇵🇸", message) if "🇵🇸" in message else self.assertIn("توقيت فلسطين", message)
+        self.assertNotIn("<code>", message)
         for label in ("منطقة الدخول", "السعر المرجعي", "طريقة الدخول",
                       "وقف الخسارة SL", "الهدف 1", "الهدف 2", "الهدف 3",
                       "حالة السوق"):
