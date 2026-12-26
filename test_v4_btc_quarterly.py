@@ -54,9 +54,9 @@ class WeakQuarterlyTests(unittest.TestCase):
         self.assertGreater(result["tp1"], result["price"])
         card = quarterly_message(self.now, self.wait, result)
         self.assertIn("لا تدخل الآن", card)
-        self.assertIn("WAIT", card)
-        self.assertIn("BUY", card)
-        self.assertIn("H1:", card)
+        self.assertIn("انتظار", card)
+        self.assertIn("شراء", card)
+        self.assertIn("الساعة:", card)
         self.assertIn("حالة السوق · M15", card)
         self.assertIn("مراقبة فقط", card)
 
@@ -87,7 +87,7 @@ class WeakQuarterlyTests(unittest.TestCase):
         self.assertEqual(result["side"], "WAIT")
         self.assertIsNone(result["price"])
         card = quarterly_message(self.now, state, result)
-        self.assertIn("NEUTRAL", card)
+        self.assertIn("محايد", card)
         self.assertNotIn("وقف افتراضي", card)
 
     def test_bad_spot_quote_hides_all_levels(self):
