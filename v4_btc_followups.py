@@ -142,6 +142,7 @@ def btc_stats_message(store):
         + "نسبة وصول الأهداف:\n" + "\n".join(target_lines) + "\n"
         + "الأداء حسب الاتجاه:\n" + grouped("side") + "\n"
         + "الأداء حسب حالة السوق:\n" + grouped("market_regime") + "\n"
+        + "الأداء حسب الجلسة:\n" + grouped("session") + "\n"
         + sample_note + "\n"
         + "هذه نتائج متابعة افتراضية، وليست أرباح حساب حقيقي ولا تفترض تنفيذ الإشارات."
     )
