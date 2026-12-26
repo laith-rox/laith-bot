@@ -107,7 +107,8 @@ class ObservationTests(unittest.TestCase):
         self.notifier = Notifier()
         self.created = datetime(2026, 11, 8, 10, 0, 23, tzinfo=UTC)
         self.signal = {
-            "side": "BUY", "entry": 100, "sl": 90, "tp1": 120, "tp2": 140, "tp3": 160,\n            "market_regime": {"key": "TRENDING_UP"},
+            "side": "BUY", "entry": 100, "sl": 90, "tp1": 120, "tp2": 140, "tp3": 160,
+            "market_regime": {"key": "TRENDING_UP"},
         }
         self.assertTrue(start_observation(self.store, self.signal, self.created))
         self.first = datetime(2026, 11, 8, 10, 5, tzinfo=UTC)
