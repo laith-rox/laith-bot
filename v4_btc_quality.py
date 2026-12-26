@@ -33,17 +33,23 @@ def detect_liquidity(m15, side, atr15):
     previous, last = m15[-2:]
     buffer = max(atr15 * .07, high * .00005)
     if side == "BUY":
-        fake = last.high > high + buffer and last.close < high
+        wick_rejection = last.high > high + buffer and last.close < high
+        failed_hold = previous.close > high + buffer and last.close < high and last.close < last.open
         sweep = last.low < low - buffer and last.close > low
         breakout = previous.close > high + buffer and last.close > high and last.low <= high + buffer
         pullback = last.low <= low + .35 * atr15 and last.close > low and last.close > last.open
     else:
-        fake = last.low < low - buffer and last.close > low
+        wick_rejection = last.low < low - buffer and last.close > low
+        failed_hold = previous.close < low - buffer and last.close > low and last.close > last.open
         sweep = last.high > high + buffer and last.close < high
         breakout = previous.close < low - buffer and last.close < low and last.high >= low - buffer
         pullback = last.high >= high - .35 * atr15 and last.close < high and last.close < last.open
+    fake = bool(wick_rejection or failed_hold)
+    trap_reason = ("failed_break_and_reclaim" if failed_hold else
+                   "wick_rejection" if wick_rejection else None)
     return {
         "fake_breakout": bool(fake),
+        "trap_reason": trap_reason,
         "liquidity_sweep": bool(sweep),
         "confirmed_retest": bool(breakout),
         "support": low,
