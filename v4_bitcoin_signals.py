@@ -195,7 +195,11 @@ class CoinbaseBTC:
                             raise DataError("btc_volume_invalid")
                         volume_by_stamp[stamp] = amount
             require_fresh(bars, now, 150 if minutes == 5 else 3900)
-            _continuous_recent(bars, 3)
+            # M5 entry timing needs the latest 3 consecutive candles; H1 trend context
+            # only needs the latest 2. Requiring 3 on H1 rejected valid recent data
+            # when an older hourly candle was missing, even though the active H1 pair
+            # was continuous (and the fallback path already used 2).
+            _continuous_recent(bars, 3 if minutes == 5 else 2)
         except DataError as exc:
             if str(exc) not in {"btc_recent_data_gap", "btc_insufficient_history", "market_closed_candles_stale", "market_no_closed_candles"}:
                 raise
