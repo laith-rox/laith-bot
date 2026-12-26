@@ -117,7 +117,7 @@ def btc_stats_message(store):
             bucket["count"] += 1
             bucket["wins"] += int(event["r_multiple"] > 0)
             bucket["r"] += event["r_multiple"]
-        return "\\n".join(
+        return "\n".join(
             f"{key}: {v['wins']}/{v['count']} موجبة · {v['r']:+.2f}R"
             for key, v in sorted(buckets.items())
         ) or "لا توجد نتائج كافية بعد"
@@ -127,22 +127,22 @@ def btc_stats_message(store):
         if len(scored) < 30 else
         "العينة بلغت 30 نتيجة قابلة للقياس؛ يلزم اختبار خارج العينة قبل أي تعديل."
     )
-    expectancy_line = f"متوسط النتيجة: {expectancy:+.2f}R\\n" if expectancy is not None else ""
+    expectancy_line = f"متوسط النتيجة: {expectancy:+.2f}R\n" if expectancy is not None else ""
     return (
-        "₿ <b>سجل مراقبة البيتكوين</b>\\n"
-        f"إشارات أُرسلت: {len(signals)}\\n"
-        f"متابعات أُغلقت: {len(closes)}\\n"
-        f"نتائج قابلة للقياس: {len(scored)}\\n"
-        f"غير محسومة/غير مكتملة: {ambiguous}\\n"
-        f"نسبة النتائج الموجبة بالنموذج: {rate}\\n"
+        "₿ <b>سجل مراقبة البيتكوين</b>\n"
+        f"إشارات أُرسلت: {len(signals)}\n"
+        f"متابعات أُغلقت: {len(closes)}\n"
+        f"نتائج قابلة للقياس: {len(scored)}\n"
+        f"غير محسومة/غير مكتملة: {ambiguous}\n"
+        f"نسبة النتائج الموجبة بالنموذج: {rate}\n"
         + expectancy_line
-        + f"عامل الربح/الخسارة: {profit_factor}\\n"
-        + f"أقصى تراجع تراكمي: {max_drawdown:.2f}R\\n"
-        + f"مجموع R النموذجي قبل الرسوم: {total_r:+.2f}\\n"
-        + "نسبة وصول الأهداف:\\n" + "\\n".join(target_lines) + "\\n"
-        + "الأداء حسب الاتجاه:\\n" + grouped("side") + "\\n"
-        + "الأداء حسب حالة السوق:\\n" + grouped("market_regime") + "\\n"
-        + sample_note + "\\n"
+        + f"عامل الربح/الخسارة: {profit_factor}\n"
+        + f"أقصى تراجع تراكمي: {max_drawdown:.2f}R\n"
+        + f"مجموع R النموذجي قبل الرسوم: {total_r:+.2f}\n"
+        + "نسبة وصول الأهداف:\n" + "\n".join(target_lines) + "\n"
+        + "الأداء حسب الاتجاه:\n" + grouped("side") + "\n"
+        + "الأداء حسب حالة السوق:\n" + grouped("market_regime") + "\n"
+        + sample_note + "\n"
         + "هذه نتائج متابعة افتراضية، وليست أرباح حساب حقيقي ولا تفترض تنفيذ الإشارات."
     )
 
