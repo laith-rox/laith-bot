@@ -1,9 +1,10 @@
-from v4_btc_reversal_journal import reversal_stats_message
 """Strict post-alert BTC observation journal. Read-only, never broker orders.
 
 Only complete 5m bars strictly AFTER the alert bar are evaluated.
 Unobserved gaps and same-bar TP/SL ordering are not scored as wins/losses.
 """
+
+from v4_btc_reversal_journal import reversal_stats_message
 from datetime import datetime, timezone
 from math import ceil, isfinite
 
