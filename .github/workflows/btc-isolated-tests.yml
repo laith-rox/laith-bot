@@ -4,7 +4,7 @@ on:
   push:
     branches: [release/btc-only-compact-telegram-v2-20261225, feature/btc-seven-condition-brain-20261226]
   pull_request:
-    branches: [main]
+    branches: [main, release/btc-only-compact-telegram-v2-20261225]
 
 jobs:
   btc-tests:
