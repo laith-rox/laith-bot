@@ -176,6 +176,8 @@ def follow_observation(store, notifier, provider, now):
         if stopped and (tp1 or tp2 or tp3):
             _close(store, trade, "SAME_BAR_AMBIGUOUS", now)
             return "ambiguous"
+        new_tp1 = tp1 and not trade.get("tp1_seen")
+        new_tp2 = tp2 and not trade.get("tp2_seen")
         if tp1:
             trade["tp1_seen"] = True
         if tp2:
@@ -205,8 +207,6 @@ def follow_observation(store, notifier, provider, now):
                     "اكتملت المتابعة الافتراضية؛ لا يثبت ذلك تنفيذ صفقة أو ربحاً فعلياً."
                 )
             return "tp3"
-        new_tp1 = tp1 and not trade["tp1_seen"]
-        new_tp2 = tp2 and not trade["tp2_seen"]
         if new_tp1:
             # The break-even reference applies from the next completed candle.
             trade["sl"] = trade["entry"]
