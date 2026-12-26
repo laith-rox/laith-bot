@@ -107,7 +107,7 @@ class ObservationTests(unittest.TestCase):
         self.notifier = Notifier()
         self.created = datetime(2026, 11, 8, 10, 0, 23, tzinfo=UTC)
         self.signal = {
-            "side": "BUY", "entry": 100, "sl": 90, "tp1": 120, "tp2": 140, "tp3": 160,
+            "side": "BUY", "entry": 100, "sl": 90, "tp1": 120, "tp2": 140, "tp3": 160,\n            "market_regime": {"key": "TRENDING_UP"},
         }
         self.assertTrue(start_observation(self.store, self.signal, self.created))
         self.first = datetime(2026, 11, 8, 10, 5, tzinfo=UTC)
@@ -149,7 +149,7 @@ class ObservationTests(unittest.TestCase):
             datetime(2026, 11, 8, 10, 15, 20, tzinfo=UTC),
         )
         self.assertEqual(result, "stop")
-        self.assertAlmostEqual(self.store.get("v4_btc_observed_active")["r_multiple"], 2.0)
+        self.assertAlmostEqual(self.store.get("v4_btc_observed_active")["r_multiple"], 2.0)\n        self.assertIn("TRENDING_UP", btc_stats_message(self.store))
 
     def test_tp3_closes_model_observation(self):
         first = self.bar(self.first, 161, 101)
