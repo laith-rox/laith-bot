@@ -1,3 +1,4 @@
+from v4_btc_reversal_journal import reversal_stats_message
 """Strict post-alert BTC observation journal. Read-only, never broker orders.
 
 Only complete 5m bars strictly AFTER the alert bar are evaluated.
@@ -163,6 +164,7 @@ def btc_stats_message(store):
         + "الأداء حسب الاتجاه:\n" + grouped("side") + "\n"
         + "الأداء حسب حالة السوق:\n" + grouped("market_regime") + "\n"
         + "الأداء حسب الجلسة:\n" + grouped("session") + "\n"
+        + reversal_stats_message(store) + "\n"
         + sample_note + "\n"
         + "هذه نتائج متابعة افتراضية، وليست أرباح حساب حقيقي ولا تفترض تنفيذ الإشارات."
     )
