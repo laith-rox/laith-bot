@@ -76,7 +76,7 @@ def btc_status_message(store):
         "₿ <b>حالة إشارات البيتكوين</b>\n"
         f"آخر تحليل: {signal.get('status', 'غير متاح')}\n"
         f"سبب الانتظار: {signal.get('reason', 'لا يوجد')}\n"
-        f"قوة الشروط: {signal.get('score', 'غير متاح')}/7\n"
+        f"قوة الشروط: {signal.get('score', 'غير متاح')}/8\n"
         f"إشارة قيد المراقبة: {trade.get('side', 'لا يوجد') if trade.get('status') == 'OPEN' else 'لا يوجد'}\n"
         "المتابعة افتراضية ولا تؤكد تنفيذ صفقة فعلية."
     )
