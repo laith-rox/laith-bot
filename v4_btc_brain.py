@@ -1,4 +1,4 @@
-"""Seven-condition BTC decision brain. Research/manual alerts only; never places orders."""
+"""Eight-condition BTC decision brain. Research/manual alerts only; never places orders."""
 from statistics import median
 
 from engine import ema, rsi
@@ -10,6 +10,7 @@ CHECK_LABELS_AR = [
     "كسر هيكل السوق",
     "شمعة اندفاع",
     "إعادة اختبار",
+    "تأكيد شمعة M15 المغلقة",
     "الزخم والحجم",
     "توقيت M5 والمخاطرة",
 ]
@@ -18,12 +19,13 @@ CHECK_LABELS_AR = [
 def evaluate_seven_conditions(side, h1, h4, m15, m5, volumes, atr15, quality_ok):
     """Return auditable evidence. Trend, structure, trigger and risk are hard gates.
 
-    The score is evidence count, not a probability. A candidate needs >=5/7,
-    aligned H1/H4, a confirmed structure break, and either impulse or retest.
-    The independent quality gate remains a final safety veto.
+    The score is evidence count, not a probability. A candidate needs >=6/8,
+    aligned H1/H4, a confirmed structure break, a directionally confirmed
+    completed M15 candle, and either impulse or retest. The independent
+    quality gate remains a final safety veto.
     """
     if side not in ("BUY", "SELL") or min(len(h1), len(h4), len(m15), len(m5)) < 55:
-        return {"score": 0, "checks": [False] * 7, "eligible": False,
+        return {"score": 0, "checks": [False] * 8, "eligible": False,
                 "reason": "history_or_direction_unavailable", "details": {}}
 
     up = side == "BUY"
@@ -71,6 +73,14 @@ def evaluate_seven_conditions(side, h1, h4, m15, m5, volumes, atr15, quality_ok)
         retest = (previous.close < level and last.high >= level - .18 * atr15
                   and last.close < level and last.close < last.open)
 
+    # Independent M15 candle confirmation. Only completed candles reach this
+    # function; require a directional body and a close near the candle extreme.
+    m15_candle_confirm = bool(
+        last.close > last.open and body >= .20 * atr15 and close_pos >= .65
+        if up else
+        last.close < last.open and body >= .20 * atr15 and close_pos <= .35
+    )
+
     # Momentum + actual traded volume; missing volume is not silently replaced.
     fast = ema(m15v, 20)[-1]
     slow = ema(m15v, 50)[-1]
@@ -93,16 +103,18 @@ def evaluate_seven_conditions(side, h1, h4, m15, m5, volumes, atr15, quality_ok)
     # Last condition is deliberately a hard quality gate: M5 timing, spread,
     # order-book sanity and a viable volatility-adjusted risk/reward.
     checks = [trend_ok, bool(liquidity), bool(structure), bool(impulse),
-              bool(retest), bool(momentum_volume), bool(quality_ok)]
+              bool(retest), m15_candle_confirm, bool(momentum_volume), bool(quality_ok)]
     score = sum(checks)
-    hard_ok = trend_ok and bool(structure) and (bool(impulse) or bool(retest)) and bool(quality_ok)
-    eligible = bool(score >= 5 and hard_ok)
+    hard_ok = (trend_ok and bool(structure) and m15_candle_confirm
+               and (bool(impulse) or bool(retest)) and bool(quality_ok))
+    eligible = bool(score >= 6 and hard_ok)
     return {
         "score": score, "checks": checks, "eligible": eligible,
-        "reason": None if eligible else "seven_condition_brain_not_qualified",
+        "reason": None if eligible else "eight_condition_brain_not_qualified",
         "details": {
             "liquidity": bool(liquidity), "structure_level": level,
             "impulse": bool(impulse), "retest": bool(retest),
+            "m15_candle_confirm": m15_candle_confirm,
             "rsi5": round(float(rsi5), 2), "volume_ratio": round(volume_ratio, 3) if volume_ratio is not None else None,
             "trend_h1": bool(trend_h1), "trend_h4": bool(trend_h4),
         },
