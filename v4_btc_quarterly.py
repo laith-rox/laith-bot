@@ -142,7 +142,7 @@ def quarterly_message(now, state, preview, note=None):
     bias = "شراء" if side == "BUY" else "بيع" if side == "SELL" else "محايد"
     reason = REASONS.get(str(state.get("reason")), "الشروط الفنية غير مكتملة")
     if note == "cooldown":
-        reason = "إشارة سابقة ضمن فترة التهدئة"
+        reason = "إشارة مكررة ضمن فترة التهدئة"
     elif note == "active_observation":
         reason = "هناك إشارة سابقة قيد المتابعة"
     elif note == "price_moved":
@@ -150,7 +150,7 @@ def quarterly_message(now, state, preview, note=None):
     local_time = now.astimezone(ZoneInfo("Asia/Hebron")).strftime("%H:%M")
     trends = {"BUY": "شراء", "SELL": "بيع", "WAIT": "انتظار"}
     market = state.get("market_regime", {}).get("label_ar", "غير متاح")
-    checks = "\\n".join(
+    checks = "\n".join(
         ("✅" if ok else "❌") + " " + label
         for ok, label in zip(state.get("checks", []), CHECK_LABELS_AR)
     )
@@ -158,19 +158,19 @@ def quarterly_message(now, state, preview, note=None):
     if preview.get("buy_votes") is not None and preview.get("sell_votes") is not None:
         votes = (
             f"⚖️ <b>التصويت:</b> شراء {preview['buy_votes']} / "
-            f"بيع {preview['sell_votes']} — من 7\\n"
+            f"بيع {preview['sell_votes']} — من 7\n"
         )
     return (
-        "<b>₿ BTC/USD | حالة السوق · M15</b>\\n"
-        "<b>⏸ انتظار — لا تدخل الآن</b>\\n"
-        "━━━━━━━━━━━━━━\\n"
-        f"🧭 <b>الميل الحالي:</b> {bias}\\n"
-        f"🕒 <b>اتجاه الساعة:</b> {trends.get(state.get('h1_trend'), 'غير متاح')}\\n"
-        f"⏱ <b>اتجاه 4 ساعات:</b> {trends.get(state.get('h4_trend'), 'غير متاح')}\\n"
-        f"🌐 <b>حالة السوق:</b> {market}\\n"
+        "<b>₿ BTC/USD | حالة السوق · M15</b>\n"
+        "<b>⏸ انتظار — لا تدخل الآن</b>\n"
+        "━━━━━━━━━━━━━━\n"
+        f"🧭 <b>الميل الحالي:</b> {bias}\n"
+        f"🕒 <b>اتجاه الساعة:</b> {trends.get(state.get('h1_trend'), 'غير متاح')}\n"
+        f"⏱ <b>اتجاه 4 ساعات:</b> {trends.get(state.get('h4_trend'), 'غير متاح')}\n"
+        f"🌐 <b>حالة السوق:</b> {market}\n"
         + votes
-        + f"🟡 <b>سبب عدم الدخول:</b> {reason}\\n"
-        + ("<b>فحص الشروط السبعة:</b>\\n" + checks + "\\n" if checks else "")
-        + f"🕰 <b>وقت الرصد:</b> {local_time} — توقيت فلسطين\\n"
+        + f"🟡 <b>سبب عدم الدخول:</b> {reason}\n"
+        + ("<b>فحص الشروط السبعة:</b>\n" + checks + "\n" if checks else "")
+        + f"🕰 <b>وقت الرصد:</b> {local_time} — توقيت فلسطين\n"
         + "<i>مراقبة فقط · لا توجد صفقة مؤكدة أو تنفيذ آلي.</i>"
     )
