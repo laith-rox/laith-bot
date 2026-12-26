@@ -107,7 +107,7 @@ class ObservationTests(unittest.TestCase):
         self.notifier = Notifier()
         self.created = datetime(2026, 11, 8, 10, 0, 23, tzinfo=UTC)
         self.signal = {
-            "side": "BUY", "entry": 100, "sl": 90, "tp1": 120, "tp2": 140,
+            "side": "BUY", "entry": 100, "sl": 90, "tp1": 120, "tp2": 140, "tp3": 160,
         }
         self.assertTrue(start_observation(self.store, self.signal, self.created))
         self.first = datetime(2026, 11, 8, 10, 5, tzinfo=UTC)
@@ -132,6 +132,35 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(result, "stop")
         self.assertEqual(self.store.get("v4_btc_observed_active")["r_multiple"], 0.)
         self.assertIn("نموذج", btc_stats_message(self.store))
+
+    def test_tp2_keeps_observation_open_and_protects_tp1(self):
+        first = self.bar(self.first, 142, 101)
+        result = follow_observation(
+            self.store, self.notifier, Provider([first]),
+            datetime(2026, 11, 8, 10, 10, 20, tzinfo=UTC),
+        )
+        self.assertEqual(result, "observing")
+        trade = self.store.get("v4_btc_observed_active")
+        self.assertTrue(trade["tp2_seen"])
+        self.assertEqual(trade["sl"], 120)
+        second = self.bar(self.first + timedelta(minutes=5), 130, 119)
+        result = follow_observation(
+            self.store, self.notifier, Provider([first, second]),
+            datetime(2026, 11, 8, 10, 15, 20, tzinfo=UTC),
+        )
+        self.assertEqual(result, "stop")
+        self.assertAlmostEqual(self.store.get("v4_btc_observed_active")["r_multiple"], 2.0)
+
+    def test_tp3_closes_model_observation(self):
+        first = self.bar(self.first, 161, 101)
+        result = follow_observation(
+            self.store, self.notifier, Provider([first]),
+            datetime(2026, 11, 8, 10, 10, 20, tzinfo=UTC),
+        )
+        self.assertEqual(result, "tp3")
+        trade = self.store.get("v4_btc_observed_active")
+        self.assertEqual(trade["event"], "MODEL_TP3")
+        self.assertAlmostEqual(trade["r_multiple"], 6.0)
 
     def test_same_bar_stop_and_tp_are_unscored(self):
         first = self.bar(self.first, 130, 88)
