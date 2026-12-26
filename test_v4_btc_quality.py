@@ -110,6 +110,13 @@ class ObservationTests(unittest.TestCase):
             "side": "BUY", "entry": 100, "sl": 90, "tp1": 120, "tp2": 140, "tp3": 160,
             "market_regime": {"key": "TRENDING_UP"},
         }
+        self.signal.update({
+            "score": 6, "checks": [True, True, True, False, True, True, True],
+            "entry_mode": "إعادة اختبار", "session": "US",
+            "volatility_regime": "HIGH", "rr_reference": 1.8,
+            "liquidity": {"liquidity_sweep": True},
+            "brain_details": {"volume_ratio": 1.25},
+        })
         self.assertTrue(start_observation(self.store, self.signal, self.created))
         self.first = datetime(2026, 11, 8, 10, 5, tzinfo=UTC)
 
@@ -132,7 +139,12 @@ class ObservationTests(unittest.TestCase):
         )
         self.assertEqual(result, "stop")
         self.assertEqual(self.store.get("v4_btc_observed_active")["r_multiple"], 0.)
-        self.assertIn("نموذج", btc_stats_message(self.store))
+        stats = btc_stats_message(self.store)
+        self.assertIn("نموذج", stats)
+        self.assertIn("عامل الربح/الخسارة", stats)
+        self.assertIn("نسبة وصول الأهداف", stats)
+        self.assertIn("العينة صغيرة", stats)
+        self.assertIn("US", stats)
 
     def test_tp2_keeps_observation_open_and_protects_tp1(self):
         first = self.bar(self.first, 142, 101)
@@ -163,6 +175,13 @@ class ObservationTests(unittest.TestCase):
         trade = self.store.get("v4_btc_observed_active")
         self.assertEqual(trade["event"], "MODEL_TP3")
         self.assertAlmostEqual(trade["r_multiple"], 6.0)
+        self.assertTrue(trade["tp1_seen"])
+        self.assertTrue(trade["tp2_seen"])
+        self.assertTrue(trade["tp3_seen"])
+        signal_event = self.store.get("v4_btc_observed_journal")[0]
+        self.assertEqual(signal_event["setup_score"], 6)
+        self.assertEqual(signal_event["entry_mode"], "إعادة اختبار")
+        self.assertTrue(signal_event["liquidity"]["liquidity_sweep"])
 
     def test_same_bar_stop_and_tp_are_unscored(self):
         first = self.bar(self.first, 130, 88)
