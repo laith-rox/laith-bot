@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from market import DataError
 from v4_bitcoin_signals import (
-    BitcoinSignalPublisher, _aggregate, _bars, _message,
+    BitcoinSignalPublisher, _aggregate, _bars, _continuous_recent, _message,
 )
 from market import Bar
 
@@ -59,6 +59,21 @@ class BitcoinSignalsTests(unittest.TestCase):
         result = _bars(rows, 5, self.now + timedelta(seconds=30))
         self.assertEqual(len(result), 1)
         self.assertEqual(int(result[-1].start.timestamp()), epoch - 300)
+
+    def test_old_history_gap_is_allowed_when_latest_three_bars_are_continuous(self):
+        first = datetime(2026, 11, 8, 8, 0, tzinfo=UTC)
+        bars = [Bar(first + timedelta(minutes=5*i + (5 if i >= 10 else 0)),
+                    100, 102, 99, 101) for i in range(20)]
+        # A gap earlier in the sample must not block otherwise fresh analysis.
+        self.assertIsNone(_continuous_recent(bars, 3))
+
+    def test_gap_in_latest_bars_is_still_rejected(self):
+        first = datetime(2026, 11, 8, 8, 0, tzinfo=UTC)
+        bars = [Bar(first + timedelta(minutes=5*i), 100, 102, 99, 101)
+                for i in range(3)]
+        bars[-1] = Bar(first + timedelta(minutes=20), 100, 102, 99, 101)
+        with self.assertRaises(DataError):
+            _continuous_recent(bars, 3)
 
     def test_aggregation_refuses_gaps(self):
         first = datetime(2026, 11, 8, 10, 0, tzinfo=UTC)
