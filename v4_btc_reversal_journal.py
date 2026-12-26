@@ -95,14 +95,14 @@ def advance_reversal_observations(store, reversal, now):
             target_hit = (low <= item["target_high"] and high >= item["target_low"])
             if invalidated and target_hit:
                 item["outcome"] = "SAME_BAR_AMBIGUOUS"
-            elif h1 == item["side"] and h4 == item["side"]:
-                item["outcome"] = "REVERSAL_CONFIRMED"
-            elif invalidated:
-                item["outcome"] = "PULLBACK_ONLY" if item.get("target_reached") else "TREND_RESUMED"
             else:
                 if target_hit:
                     item["target_reached"] = True
-                if item["bars_seen"] >= HORIZON_BARS:
+                if h1 == item["side"] and h4 == item["side"]:
+                    item["outcome"] = "REVERSAL_CONFIRMED"
+                elif invalidated:
+                    item["outcome"] = "PULLBACK_ONLY" if item.get("target_reached") else "TREND_RESUMED"
+                elif item["bars_seen"] >= HORIZON_BARS:
                     if item.get("target_reached"):
                         item["outcome"] = "PULLBACK_ONLY"
                     elif h1 == item["side"]:
