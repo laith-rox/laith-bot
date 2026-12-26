@@ -3,6 +3,8 @@
 Only complete 5m bars strictly AFTER the alert bar are evaluated.
 Unobserved gaps and same-bar TP/SL ordering are not scored as wins/losses.
 """
+
+from v4_btc_reversal_journal import reversal_stats_message
 from datetime import datetime, timezone
 from math import ceil, isfinite
 
@@ -163,6 +165,7 @@ def btc_stats_message(store):
         + "الأداء حسب الاتجاه:\n" + grouped("side") + "\n"
         + "الأداء حسب حالة السوق:\n" + grouped("market_regime") + "\n"
         + "الأداء حسب الجلسة:\n" + grouped("session") + "\n"
+        + reversal_stats_message(store) + "\n"
         + sample_note + "\n"
         + "هذه نتائج متابعة افتراضية، وليست أرباح حساب حقيقي ولا تفترض تنفيذ الإشارات."
     )

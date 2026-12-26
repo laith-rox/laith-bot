@@ -17,6 +17,9 @@ from v4_btc_quality import quality_gate, reversal_watch
 from v4_btc_brain import evaluate_seven_conditions, CHECK_LABELS_AR
 from v4_btc_regime import classify_market_regime
 from v4_btc_followups import start_observation
+from v4_btc_reversal_journal import (
+    advance_reversal_observations, record_reversal_alert,
+)
 from v4_btc_quarterly import weak_preview, quarterly_message
 
 LOG = logging.getLogger("laith.v4.btc")
@@ -500,6 +503,7 @@ class BitcoinSignalPublisher:
             return "wait_data"
         self.store.set("v4_btc_status", signal)
         reversal = signal.get("reversal") or {}
+        advance_reversal_observations(self.store, reversal, now)
         reversal_status = reversal.get("status")
         if reversal_status in ("WARNING", "PULLBACK", "CONFIRMED"):
             reversal_key = str(slot) + ":" + str(reversal.get("status")) + ":" + str(reversal.get("side"))
@@ -511,6 +515,7 @@ class BitcoinSignalPublisher:
                     delivered = False
                 if delivered:
                     self.store.set("v4_btc_reversal_last_key", reversal_key)
+                    record_reversal_alert(self.store, reversal, now, reversal_key)
                     LOG.warning("btc_reversal_alert status=%s side=%s strength=%s",
                                 reversal_status, reversal.get("side"), reversal.get("strength"))
         LOG.info("btc_signal_check status=%s reason=%s score=%s", signal.get("status"), signal.get("reason"), signal.get("score"))
