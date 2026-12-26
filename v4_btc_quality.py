@@ -231,10 +231,19 @@ def reversal_watch(h1, h4, m15, m5, atr15):
     upper, lower = max(b.high for b in recent), min(b.low for b in recent)
     fast15 = ema([b.close for b in m15], 20)
     rsi5 = rsi([b.close for b in m5[-70:]])
+    # The M15 candle must itself close in the corrective direction; M5 alone cannot confirm.
+    span15 = max(last15.high - last15.low, 1e-9)
+    close_pos15 = (last15.close - last15.low) / span15
+    m15_confirmation = (
+        last15.close < last15.open and close_pos15 <= .42
+        if base == "BUY" else
+        last15.close > last15.open and close_pos15 >= .58
+    )
+    m5_confirmation = last5.close < last5.open if base == "BUY" else last5.close > last5.open
     # Early warnings: momentum loss, failed swing, and lower-timeframe structure break.
     momentum_flip = (fast15[-1] < fast15[-4] and last15.close < fast15[-1]) if base == "BUY" else (fast15[-1] > fast15[-4] and last15.close > fast15[-1])
     structure_break = (last15.close < lower - .05 * atr15) if base == "BUY" else (last15.close > upper + .05 * atr15)
-    opposing_candle = (last15.close < last15.open and last5.close < last5.open) if base == "BUY" else (last15.close > last15.open and last5.close > last5.open)
+    opposing_candle = bool(m15_confirmation and m5_confirmation)
     rsi_pressure = (rsi5 < 43) if base == "BUY" else (rsi5 > 57)
     h1_flip = h1_side == opposite
     h4_flip = h4_side == opposite
@@ -242,7 +251,7 @@ def reversal_watch(h1, h4, m15, m5, atr15):
     evidence = [momentum_flip, structure_break, opposing_candle, rsi_pressure, h1_flip, h4_flip, failed_swing]
     points = sum(bool(x) * w for x, w in zip(evidence, (12, 22, 10, 10, 18, 20, 8)))
     strength = min(95, points)
-    if structure_break and (h1_flip or rsi_pressure) and (momentum_flip or opposing_candle):
+    if structure_break and m15_confirmation and (h1_flip or rsi_pressure) and (momentum_flip or opposing_candle):
         status, kind, side = "CONFIRMED", "انعكاس مؤكّد", opposite
     elif points >= 28:
         status, kind, side = "WARNING", "احتمال انعكاس مبكر", opposite
@@ -250,7 +259,28 @@ def reversal_watch(h1, h4, m15, m5, atr15):
         status, kind, side = "PULLBACK", "تصحيح محتمل", opposite
     else:
         status, kind, side = "NONE", "الاتجاه مستمر غالبًا", "WAIT"
-    return {"status": status, "base": base, "side": side, "kind": kind,
+
+    target_low = target_high = target_price = target_probability = None
+    if status in ("WARNING", "PULLBACK", "CONFIRMED") and atr15 > 0:
+        # First opposing M15 swing level in the expected correction direction.
+        if base == "BUY":
+            levels = sorted(b.low for b in m15[-25:-1] if b.low < last15.close)
+            target_price = levels[-1] if levels else last15.close - atr15
+        else:
+            levels = sorted((b.high for b in m15[-25:-1] if b.high > last15.close))
+            target_price = levels[0] if levels else last15.close + atr15
+        band = .15 * atr15
+        target_low, target_high = target_price - band, target_price + band
+        distance_atr = abs(last15.close - target_price) / atr15
+        # Heuristic estimate only; not a statistically calibrated hit probability.
+        target_probability = round(max(35, min(85, 35 + .45 * strength - 4 * max(0, distance_atr - 1))), 1)
+
+    return {"status": status, "base": base, "side": side,
             "strength": strength, "signals": evidence,
             "h1": h1_side, "h4": h4_side, "rsi5": round(rsi5, 1),
-            "structure_break": bool(structure_break)}
+            "structure_break": bool(structure_break),
+            "m15_confirmation": bool(m15_confirmation),
+            "target_price": round(target_price, 2) if target_price else None,
+            "target_low": round(target_low, 2) if target_low else None,
+            "target_high": round(target_high, 2) if target_high else None,
+            "target_probability": target_probability}
