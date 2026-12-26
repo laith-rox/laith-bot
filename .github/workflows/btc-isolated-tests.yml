@@ -2,9 +2,9 @@ name: BTC isolated regression tests
 
 on:
   push:
-    branches: [release/btc-only-compact-telegram-v2-20261225]
+    branches: [release/btc-only-compact-telegram-v2-20261225, feature/btc-seven-condition-brain-20261226]
   pull_request:
-    branches: [main]
+    branches: [main, release/btc-only-compact-telegram-v2-20261225]
 
 jobs:
   btc-tests:
@@ -15,5 +15,5 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m pip install -r requirements.txt
-      - run: python -m py_compile v4_bitcoin_signals.py v4_btc_quality.py v4_btc_quarterly.py v4_btc_m5_quick.py
-      - run: python -m unittest -v test_v4_bitcoin_signals.py test_v4_btc_quarterly.py test_v4_btc_m5_quick.py
+      - run: python -m py_compile v4_bitcoin_signals.py v4_btc_brain.py v4_btc_quality.py v4_btc_quarterly.py v4_btc_m5_quick.py
+      - run: python -m unittest -v test_v4_bitcoin_signals.py test_v4_btc_brain.py test_v4_btc_quality.py test_v4_btc_quarterly.py test_v4_btc_m5_quick.py

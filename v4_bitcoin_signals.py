@@ -14,6 +14,7 @@ import requests
 from engine import atr, ema, rsi
 from market import Bar, DataError, require_fresh
 from v4_btc_quality import quality_gate, reversal_watch
+from v4_btc_brain import evaluate_seven_conditions, CHECK_LABELS_AR
 from v4_btc_followups import start_observation
 from v4_btc_quarterly import weak_preview, quarterly_message
 
@@ -302,37 +303,32 @@ def analyze_btc(now, provider):
     volatility = atr(m15[-40:])
     if abs(price - m5[-1].close) > max(0.6 * volatility, price * 0.0015):
         return {"status": "WAIT", "reason": "btc_price_moved_too_far",
-                "checks": [True, True, False, False, False, False, False], **trend_context}
-    m15_fast = ema([b.close for b in m15], 20)[-1]
-    m15_slow = ema([b.close for b in m15], 50)[-1]
-    five_rsi = rsi([b.close for b in m5[-70:]])
-    recent = m15[-9:-1]
-    local_high = max(b.high for b in recent)
-    local_low = min(b.low for b in recent)
-    last15, last5 = m15[-1], m5[-1]
-    up = direction == "BUY"
-    confirmation = ((last15.close > local_high + 0.1 * volatility or
-        (last15.low <= m15_fast and last15.close > m15_fast)) if up else
-        (last15.close < local_low - 0.1 * volatility or
-        (last15.high >= m15_fast and last15.close < m15_fast)))
-    checks = [direction == ("BUY" if up else "SELL"),
-        four_hour_trend == ("BUY" if up else "SELL"),
-        (m15_fast > m15_slow) if up else (m15_fast < m15_slow),
-        (last15.close > last15.open) if up else (last15.close < last15.open),
-        (last5.close > last5.open) if up else (last5.close < last5.open),
-        (48 <= five_rsi <= 72) if up else (28 <= five_rsi <= 52), confirmation]
-    score = sum(checks)
-    if score < 5 or not checks[0] or not checks[1] or not confirmation:
-        return {"status": "WAIT", "reason": "btc_conditions_not_met", "score": score,
-                "checks": checks, **trend_context}
+                "checks": [True, False, False, False, False, False, False], **trend_context}
+    volumes = getattr(provider, "last_volumes", None)
+    # First score the seven observable conditions. The independent market-quality
+    # gate is then applied as a hard safety veto and becomes condition seven.
+    preliminary = evaluate_seven_conditions(
+        direction, h1, h4, m15, m5, volumes, volatility, True,
+    )
+    if not preliminary["eligible"]:
+        return {"status": "WAIT", "reason": preliminary.get("reason"),
+                "score": preliminary["score"], "checks": preliminary["checks"],
+                "brain_details": preliminary["details"], **trend_context}
 
     quality = quality_gate(
         now, direction, price, m5, m15, volatility,
-        getattr(provider, "last_volumes", None), provider.book(), provider.derivatives(),
+        volumes, provider.book(), provider.derivatives(),
     )
-    if quality["status"] != "OK":
-        return {"status": quality["status"], "reason": quality.get("reason"), "score": score,
-                **trend_context}
+    final = evaluate_seven_conditions(
+        direction, h1, h4, m15, m5, volumes, volatility,
+        quality.get("status") == "OK",
+    )
+    checks, score = final["checks"], final["score"]
+    if quality["status"] != "OK" or not final["eligible"]:
+        return {"status": quality.get("status", "WAIT"),
+                "reason": quality.get("reason") or final.get("reason"),
+                "score": score, "checks": checks,
+                "brain_details": final["details"], **trend_context}
     midpoint = (quality["book"]["bid"] + quality["book"]["ask"]) / 2
     if abs(midpoint - price) / midpoint > .001:
         return {"status": "WAIT", "reason": "btc_quote_orderbook_mismatch", "score": score,
@@ -342,7 +338,7 @@ def analyze_btc(now, provider):
         "status": "SIGNAL", "side": direction, "score": score,
         **trend_context,
         "entry": price, "sl": risk["sl"], "tp1": risk["tp1"], "tp2": risk["tp2"],
-        "atr15": volatility, "checks": checks,
+        "atr15": volatility, "checks": checks, "brain_details": final["details"],
         "liquidity": quality["liquidity"],
         "volume_ratio": quality["volume"]["ratio"],
         "spot_spread_bps": quality["book"]["spread_bps"],
@@ -383,7 +379,7 @@ def _message(signal, now):
         f"<code>الهدف الثاني</code>  <b>${signal['tp2']:,.2f}</b>\n"
         "━━━━━━━━━━━━━━\n"
         "<code>4 ساعات · ساعة · 15 دقيقة · 5 دقائق</code>\n"
-        + "\n".join(("✅" if ok else "❌") + " " + label for ok, label in zip(signal.get("checks", []), ["اتجاه H1", "اتجاه H4", "اتجاه M15", "شمعة M15", "شمعة M5", "مؤشر RSI", "كسر أو إعادة اختبار"])) + "\n"
+        + "\n".join(("✅" if ok else "❌") + " " + label for ok, label in zip(signal.get("checks", []), CHECK_LABELS_AR)) + "\n"
         + "<i>سعر مرجعي · تنفيذ يدوي فقط</i>"
     )
 
