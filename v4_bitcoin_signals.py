@@ -360,7 +360,7 @@ def _reversal_message(reversal):
         + "الاتجاه الحالي: <b>" + base + "</b>\n"
         + "الاتجاه المحتمل: <b>" + side_ar + "</b>\n"
         + "قوة إشارات الانعكاس: <b>" + str(reversal.get("strength", 0)) + "%</b>\n"
-        + "H1: " + str(reversal.get("h1", "—")) + " | H4: " + str(reversal.get("h4", "—")) + "\n"
+        + "اتجاه الساعة: " + {"BUY": "شراء", "SELL": "بيع", "WAIT": "انتظار"}.get(reversal.get("h1"), "—") + " | اتجاه 4 ساعات: " + {"BUY": "شراء", "SELL": "بيع", "WAIT": "انتظار"}.get(reversal.get("h4"), "—") + "\n"
         + "RSI: " + str(reversal.get("rsi5", "—")) + "\n"
         + "<i>النسبة تقدير فني وليست احتمالًا إحصائيًا مضمونًا. إنذار فقط، لا تنفيذ آلي.</i>"
     )
@@ -368,7 +368,7 @@ def _reversal_message(reversal):
 
 def _message(signal, now):
     """Compact premium Telegram card; levels are spot references, not broker quotes."""
-    side = "🟢 BUY" if signal["side"] == "BUY" else "🔴 SELL"
+    side = "🟢 شراء" if signal["side"] == "BUY" else "🔴 بيع"
     return (
         "<b>₿ البيتكوين | الإشارة الرئيسية · M15</b>\n"
         f"<b>{side}</b>  ·  <b>{signal['score']}/7</b>\n"
@@ -378,7 +378,7 @@ def _message(signal, now):
         f"<code>الهدف الأول</code>  <b>${signal['tp1']:,.2f}</b>\n"
         f"<code>الهدف الثاني</code>  <b>${signal['tp2']:,.2f}</b>\n"
         "━━━━━━━━━━━━━━\n"
-        "<code>H4 · H1 · M15 · M5</code>\n"
+        "<code>4 ساعات · ساعة · 15 دقيقة · 5 دقائق</code>\n"
         + "\n".join(("✅" if ok else "❌") + " " + label for ok, label in zip(signal.get("checks", []), ["اتجاه H1", "اتجاه H4", "اتجاه M15", "شمعة M15", "شمعة M5", "مؤشر RSI", "كسر أو إعادة اختبار"])) + "\n"
         + "<i>سعر مرجعي · تنفيذ يدوي فقط</i>"
     )
