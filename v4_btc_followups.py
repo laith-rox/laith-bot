@@ -100,11 +100,15 @@ def btc_stats_message(store):
         equity += event["r_multiple"]
         peak = max(peak, equity)
         max_drawdown = max(max_drawdown, peak - equity)
-    # Target hit rates use only fully scored observations, not gaps/ambiguous candles.
+
     target_lines = []
     for key, label in (("tp1_seen", "TP1"), ("tp2_seen", "TP2"), ("tp3_seen", "TP3")):
         hits = sum(bool(e.get(key)) for e in scored)
-        target_lines.append(f"{label}: {hits}/{len(scored)} ({hits / len(scored) * 100:.1f}%)" if scored else f"{label}: غير متاح")
+        target_lines.append(
+            f"{label}: {hits}/{len(scored)} ({hits / len(scored) * 100:.1f}%)"
+            if scored else f"{label}: غير متاح"
+        )
+
     def grouped(field):
         buckets = {}
         for event in scored:
@@ -113,35 +117,33 @@ def btc_stats_message(store):
             bucket["count"] += 1
             bucket["wins"] += int(event["r_multiple"] > 0)
             bucket["r"] += event["r_multiple"]
-        return "\n".join(
+        return "\\n".join(
             f"{key}: {v['wins']}/{v['count']} موجبة · {v['r']:+.2f}R"
             for key, v in sorted(buckets.items())
         ) or "لا توجد نتائج كافية بعد"
-    sample_note = ("العينة صغيرة؛ لا نستخدمها لتعديل الاستراتيجية." if len(scored) < 30
-                   else "العينة بلغت 30 نتيجة قابلة للقياس؛ يلزم اختبار خارج العينة قبل أي تعديل.")
+
+    sample_note = (
+        "العينة صغيرة؛ لا نستخدمها لتعديل الاستراتيجية."
+        if len(scored) < 30 else
+        "العينة بلغت 30 نتيجة قابلة للقياس؛ يلزم اختبار خارج العينة قبل أي تعديل."
+    )
+    expectancy_line = f"متوسط النتيجة: {expectancy:+.2f}R\\n" if expectancy is not None else ""
     return (
-        "₿ <b>سجل مراقبة البيتكوين</b>\n"
-        f"إشارات أُرسلت: {len(signals)}\n"
-        f"متابعات أُغلقت: {len(closes)}\n"
-        f"نتائج قابلة للقياس: {len(scored)}\n"
-        f"غير محسومة/غير مكتملة: {ambiguous}\n"
-        f"نسبة النتائج الموجبة بالنموذج: {rate}\n"
-        f"متوسط النتيجة: {expectancy:+.2f}R\n" if expectancy is not None else
-        "₿ <b>سجل مراقبة البيتكوين</b>\n"
-        f"إشارات أُرسلت: {len(signals)}\n"
-        f"متابعات أُغلقت: {len(closes)}\n"
-        f"نتائج قابلة للقياس: {len(scored)}\n"
-        f"غير محسومة/غير مكتملة: {ambiguous}\n"
-        f"نسبة النتائج الموجبة بالنموذج: {rate}\n"
-    ) + (
-        f"عامل الربح/الخسارة: {profit_factor}\n"
-        f"أقصى تراجع تراكمي: {max_drawdown:.2f}R\n"
-        f"مجموع R النموذجي قبل الرسوم: {total_r:+.2f}\n"
-        "نسبة وصول الأهداف:\n" + "\n".join(target_lines) + "\n"
-        "الأداء حسب الاتجاه:\n" + grouped("side") + "\n"
-        "الأداء حسب حالة السوق:\n" + grouped("market_regime") + "\n"
-        + sample_note + "\n"
-        "هذه نتائج متابعة افتراضية، وليست أرباح حساب حقيقي ولا تفترض تنفيذ الإشارات."
+        "₿ <b>سجل مراقبة البيتكوين</b>\\n"
+        f"إشارات أُرسلت: {len(signals)}\\n"
+        f"متابعات أُغلقت: {len(closes)}\\n"
+        f"نتائج قابلة للقياس: {len(scored)}\\n"
+        f"غير محسومة/غير مكتملة: {ambiguous}\\n"
+        f"نسبة النتائج الموجبة بالنموذج: {rate}\\n"
+        + expectancy_line
+        + f"عامل الربح/الخسارة: {profit_factor}\\n"
+        + f"أقصى تراجع تراكمي: {max_drawdown:.2f}R\\n"
+        + f"مجموع R النموذجي قبل الرسوم: {total_r:+.2f}\\n"
+        + "نسبة وصول الأهداف:\\n" + "\\n".join(target_lines) + "\\n"
+        + "الأداء حسب الاتجاه:\\n" + grouped("side") + "\\n"
+        + "الأداء حسب حالة السوق:\\n" + grouped("market_regime") + "\\n"
+        + sample_note + "\\n"
+        + "هذه نتائج متابعة افتراضية، وليست أرباح حساب حقيقي ولا تفترض تنفيذ الإشارات."
     )
 
 
