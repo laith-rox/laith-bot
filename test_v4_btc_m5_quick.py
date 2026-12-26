@@ -6,7 +6,7 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from market import Bar, DataError
-from v4_btc_m5_quick import BTCQuickPublisher, analyze_quick, in_quick_window
+from v4_btc_m5_quick import BTCQuickPublisher, analyze_quick, in_quick_window, message_quick
 
 UTC = timezone.utc
 LOCAL = ZoneInfo("Asia/Hebron")
@@ -88,6 +88,12 @@ class M5QuickTests(unittest.TestCase):
         self.assertLess(result["sl"], result["entry"])
         self.assertGreater(result["tp1"], result["entry"])
         self.assertLess(result["spread_bps"], 8)
+        card = message_quick(result, self.now)
+        self.assertIn("📍 <b>الدخول المرجعي:</b>", card)
+        self.assertIn("🛑 <b>وقف الخسارة:</b>", card)
+        self.assertIn("🎯 <b>الهدف الأول:</b>", card)
+        self.assertIn("📦 <b>حجم التداول:</b>", card)
+        self.assertNotIn("<code>", card)
         self.assertTrue(result["candle_end"].startswith("2026-11-08T17:00:00"))
 
     def test_qualified_bearish_signal_without_h4_gate(self):
