@@ -42,9 +42,11 @@ def start_observation(store, signal, now):
 def _hits(bar, trade):
     side = trade["side"]
     stop = bar.low <= trade["sl"] if side == "BUY" else bar.high >= trade["sl"]
-    first = bar.high >= trade["tp1"] if side == "BUY" else bar.low <= trade["tp1"]
-    second = bar.high >= trade["tp2"] if side == "BUY" else bar.low <= trade["tp2"]
-    third = bar.high >= trade["tp3"] if side == "BUY" else bar.low <= trade["tp3"]
+    first = (not trade.get("tp1_seen") and
+             (bar.high >= trade["tp1"] if side == "BUY" else bar.low <= trade["tp1"]))
+    second = (not trade.get("tp2_seen") and
+              (bar.high >= trade["tp2"] if side == "BUY" else bar.low <= trade["tp2"]))
+    third = (bar.high >= trade["tp3"] if side == "BUY" else bar.low <= trade["tp3"])
     return stop, first, second, third
 
 
