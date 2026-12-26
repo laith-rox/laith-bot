@@ -204,6 +204,10 @@ class TradePlanMessageTests(unittest.TestCase):
             self.assertIn(label, message)
         self.assertIn("99,900.00", message)
         self.assertIn("103,000.00", message)
+        for label in ("منطقة الدخول", "السعر المرجعي", "طريقة الدخول",
+                      "وقف الخسارة SL", "الهدف 1", "الهدف 2", "الهدف 3",
+                      "حالة السوق"):
+            self.assertNotIn(f"<code>{label}</code>", message)
 
 
 if __name__ == "__main__":
