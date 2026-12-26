@@ -303,7 +303,7 @@ def analyze_btc(now, provider):
     volatility = atr(m15[-40:])
     if abs(price - m5[-1].close) > max(0.6 * volatility, price * 0.0015):
         return {"status": "WAIT", "reason": "btc_price_moved_too_far",
-                "checks": [True, True, False, False, False, False, False], **trend_context}
+                "checks": [True, False, False, False, False, False, False], **trend_context}
     volumes = getattr(provider, "last_volumes", None)
     # First score the seven observable conditions. The independent market-quality
     # gate is then applied as a hard safety veto and becomes condition seven.
