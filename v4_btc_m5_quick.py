@@ -159,7 +159,7 @@ def analyze_quick(now, provider):
 
 def message_quick(signal, now):
     """Compact premium card for the independent M5 quick lane."""
-    side = "🟢 BUY" if signal["side"] == "BUY" else "🔴 SELL"
+    side = "🟢 شراء" if signal["side"] == "BUY" else "🔴 بيع"
     warning = "⚠️ <i>عكس ميل M15</i>\n" if signal.get("counter_m15") else ""
     return (
         "<b>₿ البيتكوين | فرصة سريعة · M5</b>\n"
@@ -170,7 +170,7 @@ def message_quick(signal, now):
         f"<code>الهدف الأول</code>  <b>${signal['tp1']:,.2f}</b>\n"
         f"<code>الهدف الثاني</code>  <b>${signal['tp2']:,.2f}</b>\n"
         "━━━━━━━━━━━━━━\n"
-        f"<code>M15 {signal['m15_bias']} · RSI {signal['rsi']} · VOL {signal['volume_ratio']}×</code>\n"
+        f"<code>اتجاه 15 دقيقة: { {'BUY': 'شراء', 'SELL': 'بيع', 'WAIT': 'انتظار'}.get(signal['m15_bias'], 'غير واضح') } · القوة النسبية: {signal['rsi']} · حجم التداول: {signal['volume_ratio']}×</code>\n"
         f"{warning}"
         "فترة الرصد المسائية\n"
         "<i>Coinbase Spot · مرجع سعري فقط · تنفيذ يدوي</i>"
