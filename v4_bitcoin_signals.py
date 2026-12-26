@@ -409,9 +409,17 @@ def _message(signal, now):
         if invalidation is not None else ""
     )
     local_time = now.astimezone(LOCAL).strftime("%H:%M")
+    risk_distance = abs(entry - signal["sl"])
+    rr_lines = []
+    for label, target_key in (("TP1", "tp1"), ("TP2", "tp2"), ("TP3", "tp3")):
+        target = signal.get(target_key, signal.get("tp2"))
+        rr = abs(target - entry) / risk_distance if risk_distance > 0 and target is not None else None
+        if rr is not None:
+            rr_lines.append(f"{label}: 1:{rr:.2f}")
+    rr_line = "📐 <b>العائد مقابل المخاطرة:</b> " + " · ".join(rr_lines) + "\\n" if rr_lines else ""
     return (
-        "<b>₿ البيتكوين | الإشارة الرئيسية · M15</b>\n"
-        f"<b>{side}  ·  {signal['score']}/7 شروط</b>\n"
+        "<b>₿ البيتكوين | الإشارة الرئيسية · M15</b>\\n"
+        f"<b>{side}  ·  {signal['score']}/8 شروط</b>\\n"
         "━━━━━━━━━━━━━━\n"
         f"📍 <b>منطقة الدخول:</b> <b>${entry_low:,.2f} – ${entry_high:,.2f}</b>\n"
         f"💵 <b>السعر المرجعي:</b> <b>${entry:,.2f}</b>\n"
