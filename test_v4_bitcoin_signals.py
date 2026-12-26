@@ -220,7 +220,7 @@ class BitcoinSignalsTests(unittest.TestCase):
 
 
     def test_h1_allows_older_gap_when_latest_two_hourly_bars_are_continuous(self):
-        now = self.now + timedelta(minutes=30)
+        now = self.now + timedelta(minutes=31)
         final_start = int(now.timestamp() // 3600) * 3600 - 3600
         rows = []
         for i in range(100):
