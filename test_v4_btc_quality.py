@@ -150,7 +150,8 @@ class ObservationTests(unittest.TestCase):
             datetime(2026, 11, 8, 10, 15, 20, tzinfo=UTC),
         )
         self.assertEqual(result, "stop")
-        self.assertAlmostEqual(self.store.get("v4_btc_observed_active")["r_multiple"], 2.0)\n        self.assertIn("TRENDING_UP", btc_stats_message(self.store))
+        self.assertAlmostEqual(self.store.get("v4_btc_observed_active")["r_multiple"], 2.0)
+        self.assertIn("TRENDING_UP", btc_stats_message(self.store))
 
     def test_tp3_closes_model_observation(self):
         first = self.bar(self.first, 161, 101)
