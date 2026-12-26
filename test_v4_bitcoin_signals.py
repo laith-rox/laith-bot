@@ -219,5 +219,35 @@ class BitcoinSignalsTests(unittest.TestCase):
         self.assertEqual(bars[-1].close, recent[-1][4])
 
 
+    def test_h1_allows_older_gap_when_latest_two_hourly_bars_are_continuous(self):
+        now = self.now + timedelta(minutes=30)
+        final_start = int(now.timestamp() // 3600) * 3600 - 3600
+        rows = []
+        for i in range(100):
+            # One old missing H1 candle must not invalidate the latest two.
+            if i == 20:
+                continue
+            stamp = final_start - 3600 * (99 - i)
+            opened = 100000.0 + i * 10
+            rows.append([stamp, opened - 10, opened + 20, opened, opened + 15, 12.5])
+
+        class Response:
+            status_code = 200
+            def __init__(self, payload):
+                self.payload = payload
+            def json(self):
+                return self.payload
+
+        from v4_bitcoin_signals import CoinbaseBTC
+        from unittest.mock import Mock
+        provider = CoinbaseBTC(session=Mock())
+        provider.session.get.return_value = Response(rows)
+        bars = provider.candles(now, 60)
+        self.assertEqual(len(bars), 99)
+        self.assertEqual(provider.session.get.call_count, 1)
+        self.assertEqual(int(bars[-1].start.timestamp()), final_start)
+
+
+
 if __name__ == "__main__":
     unittest.main()
