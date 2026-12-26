@@ -15,6 +15,7 @@ from engine import atr, ema, rsi
 from market import Bar, DataError, require_fresh
 from v4_btc_quality import quality_gate, reversal_watch
 from v4_btc_brain import evaluate_seven_conditions, CHECK_LABELS_AR
+from v4_btc_regime import classify_market_regime
 from v4_btc_followups import start_observation
 from v4_btc_quarterly import weak_preview, quarterly_message
 
@@ -293,8 +294,10 @@ def analyze_btc(now, provider):
         daily_context = {"previous_day": {"open": previous_day.open, "high": previous_day.high,
             "low": previous_day.low, "close": previous_day.close, "side": daily_side,
             "close_position": round(close_position, 3)}}
+    market_regime = classify_market_regime(h1, h4)
     trend_context = {"h1_trend": direction, "h4_trend": four_hour_trend,
         "bias": direction if direction == four_hour_trend and direction != "WAIT" else "WAIT",
+        "market_regime": market_regime,
         **daily_context, "reversal": reversal}
     if direction == "WAIT" or four_hour_trend != direction:
         return {"status": "WAIT", "reason": "h1_h4_not_aligned",
@@ -393,6 +396,7 @@ def _message(signal, now):
         f"<code>الهدف 3</code>  <b>${signal['tp3']:,.2f}</b>\n"
         + invalidation_line
         + "━━━━━━━━━━━━━━\n"
+        f"<code>حالة السوق</code>  <b>{signal.get('market_regime', {}).get('label_ar', 'غير متاح')}</b>\n"
         "<code>4 ساعات · ساعة · 15 دقيقة · 5 دقائق</code>\n"
         + "\n".join(("✅" if ok else "❌") + " " + label for ok, label in zip(signal.get("checks", []), CHECK_LABELS_AR)) + "\n"
         + "<i>سعر مرجعي · تنفيذ يدوي فقط</i>"
