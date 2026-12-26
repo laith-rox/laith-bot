@@ -364,16 +364,31 @@ def _reversal_message(reversal):
     side_ar = "شراء" if side == "BUY" else "بيع" if side == "SELL" else "غير محدد"
     base = "شراء" if reversal.get("base") == "BUY" else "بيع" if reversal.get("base") == "SELL" else "غير واضح"
     trends = {"BUY": "شراء", "SELL": "بيع", "WAIT": "انتظار"}
+    low, high = reversal.get("target_low"), reversal.get("target_high")
+    target = (
+        f"🎯 <b>منطقة وصول التصحيح:</b> <b>${low:,.2f} – ${high:,.2f}</b>\n"
+        if low is not None and high is not None else
+        "🎯 <b>منطقة الوصول:</b> غير متاحة — لا توجد بيانات كافية\n"
+    )
+    probability = reversal.get("target_probability")
+    probability_line = (
+        f"📊 <b>تقدير وصول المنطقة:</b> <b>{probability:.1f}%</b>\n"
+        if probability is not None else ""
+    )
+    m15 = "✅ مؤكدة بإغلاق شمعة 15 دقيقة" if reversal.get("m15_confirmation") else "⏳ لم تتأكد شمعة 15 دقيقة بعد"
     return (
         "<b>⚠️ إنذار انعكاس البيتكوين</b>\n"
         f"🔎 <b>نوع الحركة:</b> {reversal.get('kind', 'مراقبة')}\n"
         f"📈 <b>الاتجاه الحالي:</b> {base}\n"
         f"🔄 <b>الاتجاه المحتمل:</b> {side_ar}\n"
-        f"💪 <b>قوة الإشارات:</b> {reversal.get('strength', 0)}%\n"
-        f"🕒 <b>اتجاه الساعة:</b> {trends.get(reversal.get('h1'), '—')}\n"
-        f"⏱ <b>اتجاه 4 ساعات:</b> {trends.get(reversal.get('h4'), '—')}\n"
-        f"📊 <b>RSI:</b> {reversal.get('rsi5', '—')}\n"
-        "<i>تقدير فني للمراقبة فقط، وليس احتمالًا إحصائيًا مضمونًا. لا يوجد تنفيذ آلي.</i>"
+        + target
+        + probability_line
+        + f"🕯️ <b>تأكيد M15:</b> {m15}\n"
+        + f"💪 <b>قوة الإشارات:</b> {reversal.get('strength', 0)}%\n"
+        + f"🕒 <b>اتجاه الساعة:</b> {trends.get(reversal.get('h1'), '—')}\n"
+        + f"⏱ <b>اتجاه 4 ساعات:</b> {trends.get(reversal.get('h4'), '—')}\n"
+        + f"📊 <b>RSI:</b> {reversal.get('rsi5', '—')}\n"
+        + "<i>النسبة تقدير فني غير مُعاير إحصائياً وليست ضماناً. الإنذار للمراقبة فقط، ولا يوجد تنفيذ آلي.</i>"
     )
 
 
