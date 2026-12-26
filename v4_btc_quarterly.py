@@ -153,6 +153,7 @@ def quarterly_message(now, state, preview, note=None):
         "<b>₿ البيتكوين | حالة السوق · M15</b>\n"
         "<b>⏸ انتظار · لا تدخل الآن</b>\n"
         f"الميل: <b>{bias}</b>  |  الساعة: {_trend_label(state.get('h1_trend'))}  ·  4 ساعات: {_trend_label(state.get('h4_trend'))}\n"
+        f"حالة السوق: <b>{state.get('market_regime', {}).get('label_ar', 'غير متاح')}</b>\n"
         f"السبب: {reason}\n"
         + ("\n".join(("✅" if ok else "❌") + " " + label for ok, label in zip(state.get("checks", []), CHECK_LABELS_AR)) + "\n" if state.get("checks") else "")
         + "<i>مراقبة فقط · لا توجد صفقة مؤكدة</i>"

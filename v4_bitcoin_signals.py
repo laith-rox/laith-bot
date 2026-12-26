@@ -15,6 +15,7 @@ from engine import atr, ema, rsi
 from market import Bar, DataError, require_fresh
 from v4_btc_quality import quality_gate, reversal_watch
 from v4_btc_brain import evaluate_seven_conditions, CHECK_LABELS_AR
+from v4_btc_regime import classify_market_regime
 from v4_btc_followups import start_observation
 from v4_btc_quarterly import weak_preview, quarterly_message
 
@@ -293,8 +294,10 @@ def analyze_btc(now, provider):
         daily_context = {"previous_day": {"open": previous_day.open, "high": previous_day.high,
             "low": previous_day.low, "close": previous_day.close, "side": daily_side,
             "close_position": round(close_position, 3)}}
+    market_regime = classify_market_regime(h1, h4)
     trend_context = {"h1_trend": direction, "h4_trend": four_hour_trend,
         "bias": direction if direction == four_hour_trend and direction != "WAIT" else "WAIT",
+        "market_regime": market_regime,
         **daily_context, "reversal": reversal}
     if direction == "WAIT" or four_hour_trend != direction:
         return {"status": "WAIT", "reason": "h1_h4_not_aligned",
@@ -375,24 +378,28 @@ def _reversal_message(reversal):
 def _message(signal, now):
     """Compact manual BTC plan with entry zone, invalidation and three targets."""
     side = "🟢 شراء" if signal["side"] == "BUY" else "🔴 بيع"
+    entry = signal["entry"]
+    entry_low = signal.get("entry_low", entry)
+    entry_high = signal.get("entry_high", entry)
     invalidation = signal.get("invalidation_level")
     invalidation_line = (
         f"<code>إلغاء الفكرة</code>  إغلاق M15 خلف ${invalidation:,.2f}\n"
         if invalidation is not None else ""
     )
     return (
-        "<b>₿ البيتكوين | خطة الصفقة · M15</b>\n"
+        "<b>₿ البيتكوين | الإشارة الرئيسية · M15</b>\n"
         f"<b>{side}</b>  ·  <b>{signal['score']}/7</b>\n"
         "━━━━━━━━━━━━━━\n"
-        f"<code>منطقة الدخول</code>  <b>${signal['entry_low']:,.2f} – ${signal['entry_high']:,.2f}</b>\n"
+        f"<code>منطقة الدخول</code>  <b>${entry_low:,.2f} – ${entry_high:,.2f}</b>\n"
         f"<code>السعر المرجعي</code>  <b>${signal['entry']:,.2f}</b>\n"
-        f"<code>طريقة الدخول</code>  <b>{signal['entry_mode']}</b>\n"
+        f"<code>طريقة الدخول</code>  <b>{signal.get('entry_mode', 'دخول بعد التأكيد')}</b>\n"
         f"<code>وقف الخسارة SL</code>  <b>${signal['sl']:,.2f}</b>\n"
         f"<code>الهدف 1</code>  <b>${signal['tp1']:,.2f}</b>\n"
         f"<code>الهدف 2</code>  <b>${signal['tp2']:,.2f}</b>\n"
-        f"<code>الهدف 3</code>  <b>${signal['tp3']:,.2f}</b>\n"
+        f"<code>الهدف 3</code>  <b>${signal.get('tp3', signal['tp2']):,.2f}</b>\n"
         + invalidation_line
         + "━━━━━━━━━━━━━━\n"
+        f"<code>حالة السوق</code>  <b>{signal.get('market_regime', {}).get('label_ar', 'غير متاح')}</b>\n"
         "<code>4 ساعات · ساعة · 15 دقيقة · 5 دقائق</code>\n"
         + "\n".join(("✅" if ok else "❌") + " " + label for ok, label in zip(signal.get("checks", []), CHECK_LABELS_AR)) + "\n"
         + "<i>سعر مرجعي · تنفيذ يدوي فقط</i>"
