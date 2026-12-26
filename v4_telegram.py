@@ -6,6 +6,7 @@ state and never sends broker orders.
 import logging
 
 from transport import Telegram
+from v4_btc_followups import btc_stats_message, btc_status_message
 
 LOG = logging.getLogger("laith.v4.telegram")
 
@@ -55,7 +56,9 @@ def welcome_message():
         "الأوامر:\n"
         "/status — آخر تحليل وحالة V4\n"
         "/stats — نتائج الصفقات الرسمية المسجلة\n"
-        "/quickstats — نتائج الصفقات السريعة المسجلة"
+        "/quickstats — نتائج الصفقات السريعة المسجلة\n"
+        "/btcstatus — حالة تحليل البيتكوين ومتابعته\n"
+        "/btcstats — إحصاءات نتائج البيتكوين الافتراضية"
     )
 
 
@@ -358,6 +361,10 @@ class V4Telegram:
                     self.client.send(stats_message(self.store))
                 elif command == "/quickstats":
                     self.client.send(quick_stats_message(self.store))
+                elif command == "/btcstatus":
+                    self.client.send(btc_status_message(self.store))
+                elif command == "/btcstats":
+                    self.client.send(btc_stats_message(self.store))
 
             # Never rewind the cursor on overlapping/out-of-order updates.
             if type(uid) is int:
