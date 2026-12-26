@@ -569,7 +569,9 @@ def run(args):
     paper = V4PaperResilientQuick(store, market, news, global_context, args.cooldown, notifier=telegram)
     # BTC is Telegram-only and independent of the gold broker session. It is
     # enabled exclusively for explicitly opted-in deployments.
-    btc = BitcoinSignalPublisher(store, telegram) if os.getenv("V4_BTC_SIGNALS_ENABLED") == "1" else None
+    btc_enabled = os.getenv("V4_BTC_SIGNALS_ENABLED") == "1"
+    btc = BitcoinSignalPublisher(store, telegram) if btc_enabled else None
+    LOG.info("btc_signal_worker_enabled=%s", btc_enabled)
     # Experimental separate BTC M5 Telegram-only lane, 19:00-23:00 Palestine.
     btc_quick = BTCQuickPublisher(store, telegram) if os.getenv("V4_BTC_M5_QUICK_ENABLED") == "1" else None
     LOG.info(
@@ -616,7 +618,8 @@ def run(args):
                 next_btc_quick = (int(current) // 300 + 1) * 300 + 30
             if btc is not None and time.time() >= next_btc:
                 try:
-                    btc.cycle(now)
+                    result = btc.cycle(now)
+                    LOG.info("btc_signal_cycle_result result=%s", result)
                 except Exception:
                     LOG.exception("btc_signal_cycle_failed")
                 # A fresh 15-minute analysis, never replay a stale alert. BTC
