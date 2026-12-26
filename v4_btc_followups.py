@@ -30,6 +30,7 @@ def start_observation(store, signal, now):
         "original_sl": float(signal["sl"]),
         "tp1": float(signal["tp1"]), "tp2": float(signal["tp2"]),
         "tp3": float(signal.get("tp3", signal["tp2"])),
+        "market_regime": signal.get("market_regime", {}).get("key", "UNCLASSIFIED"),
         "status": "OPEN", "tp1_seen": False, "tp1_alerted": False,
         "tp2_seen": False, "tp2_alerted": False,
         "last_bar_end": 0, "event": None,
@@ -81,6 +82,18 @@ def btc_stats_message(store):
     total_r = sum(e["r_multiple"] for e in scored)
     ambiguous = len(closes) - len(scored)
     rate = f"{len(wins) / len(scored) * 100:.1f}%" if scored else "غير متاح"
+    by_regime = {}
+    for event in scored:
+        key = event.get("market_regime", "UNCLASSIFIED")
+        bucket = by_regime.setdefault(key, {"count": 0, "wins": 0, "r": 0.0})
+        bucket["count"] += 1
+        bucket["wins"] += int(event["r_multiple"] > 0)
+        bucket["r"] += event["r_multiple"]
+    regime_lines = [
+        f"{key}: {value['wins']}/{value['count']} نتائج موجبة · {value['r']:+.2f}R"
+        for key, value in sorted(by_regime.items())
+    ]
+    regime_summary = "\n".join(regime_lines) if regime_lines else "لا توجد نتائج كافية بعد"
     return (
         "₿ <b>سجل مراقبة البيتكوين</b>\n"
         f"إشارات أُرسلت: {len(signals)}\n"
@@ -89,6 +102,7 @@ def btc_stats_message(store):
         f"غير محسومة/غير مكتملة: {ambiguous}\n"
         f"نسبة النتائج الموجبة في النموذج: {rate}\n"
         f"مجموع R النموذجي قبل الرسوم: {total_r:+.2f}\n"
+        f"الأداء حسب حالة السوق:\n{regime_summary}\n"
         "هذه ليست أرباح حساب حقيقي، ولا تفترض تنفيذ الإشارات."
     )
 
