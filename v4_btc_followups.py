@@ -29,7 +29,9 @@ def start_observation(store, signal, now):
         "entry": float(signal["entry"]), "sl": float(signal["sl"]),
         "original_sl": float(signal["sl"]),
         "tp1": float(signal["tp1"]), "tp2": float(signal["tp2"]),
+        "tp3": float(signal.get("tp3", signal["tp2"])),
         "status": "OPEN", "tp1_seen": False, "tp1_alerted": False,
+        "tp2_seen": False, "tp2_alerted": False,
         "last_bar_end": 0, "event": None,
     }
     store.set(ACTIVE_KEY, observed)
@@ -42,7 +44,8 @@ def _hits(bar, trade):
     stop = bar.low <= trade["sl"] if side == "BUY" else bar.high >= trade["sl"]
     first = bar.high >= trade["tp1"] if side == "BUY" else bar.low <= trade["tp1"]
     second = bar.high >= trade["tp2"] if side == "BUY" else bar.low <= trade["tp2"]
-    return stop, first, second
+    third = bar.high >= trade["tp3"] if side == "BUY" else bar.low <= trade["tp3"]
+    return stop, first, second, third
 
 
 def _close(store, trade, reason, now, r_multiple=None):
@@ -112,44 +115,63 @@ def follow_observation(store, notifier, provider, now):
             return "gap"
         prior_end = int(bar.end.timestamp())
         trade["last_bar_end"] = prior_end
-        stopped, tp1, tp2 = _hits(bar, trade)
-        if stopped and (tp1 or tp2):
+        stopped, tp1, tp2, tp3 = _hits(bar, trade)
+        if stopped and (tp1 or tp2 or tp3):
             _close(store, trade, "SAME_BAR_AMBIGUOUS", now)
             return "ambiguous"
         if stopped:
             risk = abs(trade["entry"] - trade["original_sl"])
-            stopped_at_be = trade["tp1_seen"] and trade["sl"] == trade["entry"]
-            result = 0.0 if stopped_at_be else -abs(trade["entry"] - trade["sl"]) / risk
+            if trade["side"] == "BUY":
+                result = (trade["sl"] - trade["entry"]) / risk
+            else:
+                result = (trade["entry"] - trade["sl"]) / risk
             _close(store, trade, "MODEL_STOP", now, result)
             if notifier:
                 notifier.send(
-                    f"₿ نموذج متابعة BTC/USD: وصل مستوى الوقف المرجعي — {trade['sl']:,.2f}$.\n"
+                    f"₿ نموذج متابعة BTC/USD: وصل مستوى الوقف المرجعي — {trade['sl']:,.2f}$.\\n"
                     "النتيجة تحليلية فقط، لا تؤكد تنفيذ صفقة أو خسارة فعلية."
                 )
             return "stop"
-        if tp2:
+        if tp3:
             risk = abs(trade["entry"] - trade["original_sl"])
-            gain = abs(trade["tp2"] - trade["entry"]) / risk
-            _close(store, trade, "MODEL_TP2", now, gain)
+            gain = abs(trade["tp3"] - trade["entry"]) / risk
+            _close(store, trade, "MODEL_TP3", now, gain)
             if notifier:
                 notifier.send(
-                    f"₿ نموذج متابعة BTC/USD: وصل المستوى الثاني — {trade['tp2']:,.2f}$.\n"
-                    "متابعة سعرية فقط، ولا تثبت ربح حساب تداول."
+                    f"₿ نموذج متابعة BTC/USD: وصل الهدف الثالث والأخير — {trade['tp3']:,.2f}$ 🏁\\n"
+                    "اكتملت المتابعة الافتراضية؛ لا يثبت ذلك تنفيذ صفقة أو ربحاً فعلياً."
                 )
-            return "tp2"
-        if tp1 and not trade["tp1_seen"]:
+            return "tp3"
+        new_tp1 = tp1 and not trade["tp1_seen"]
+        new_tp2 = tp2 and not trade["tp2_seen"]
+        if new_tp1:
             trade["tp1_seen"] = True
-            # The paper BE reference is only effective starting NEXT candle.
+            # The break-even reference applies from the next completed candle.
             trade["sl"] = trade["entry"]
+        if new_tp2:
+            trade["tp2_seen"] = True
+            # After TP2, protect the first target from the next completed candle.
+            trade["sl"] = trade["tp1"]
+        if new_tp1 or new_tp2:
             store.set(ACTIVE_KEY, trade)
-        if trade["tp1_seen"] and not trade["tp1_alerted"] and notifier:
-            if notifier.send(
-                f"₿ BTC/USD وصل الهدف الأول {trade['tp1']:,.2f}$ ✅\n"
-                f"🛡️ اقتراح حماية: نقل الوقف إلى الدخول {trade['entry']:,.2f}$ بعد التحقق من السعر والسبريد.\n"
-                "لا يتم تحريك أي أمر حقيقي تلقائيًا."
-            ) is True:
-                trade["tp1_alerted"] = True
-                store.set(ACTIVE_KEY, trade)
+            if notifier:
+                milestones = []
+                if new_tp1:
+                    milestones.append(f"وصل الهدف الأول {trade['tp1']:,.2f}$")
+                if new_tp2:
+                    milestones.append(f"وصل الهدف الثاني {trade['tp2']:,.2f}$")
+                protection = (f"الوقف النموذجي أصبح عند الهدف الأول {trade['tp1']:,.2f}$."
+                              if trade["tp2_seen"] else
+                              f"الوقف النموذجي أصبح عند الدخول {trade['entry']:,.2f}$.")
+                sent = notifier.send(
+                    "₿ BTC/USD: " + " + ".join(milestones) + " ✅\\n"
+                    + "🛡️ " + protection + "\\n"
+                    + "تحديث افتراضي للمتابعة فقط؛ لا يتم تحريك أي أمر حقيقي."
+                )
+                if new_tp1 and sent is True:
+                    trade["tp1_alerted"] = True
+                if new_tp2 and sent is True:
+                    trade["tp2_alerted"] = True
     store.set(ACTIVE_KEY, trade)
     if now.timestamp() - trade["created"] >= 12 * 3600:
         _close(store, trade, "MODEL_EXPIRED_UNSCORED", now)
