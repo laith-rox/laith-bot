@@ -38,7 +38,10 @@ def _votes(bars, volumes):
     """Six independent observable checks; no artificial H4 sell preference."""
     if len(bars) < 75 or volumes is None or len(volumes) != len(bars):
         raise DataError("btc_quick_insufficient_history")
-    tail = bars[-75:]
+    # Older history may contain an occasional provider gap. Keep the full
+    # 75-bar sample for indicators, but require the latest three closed bars
+    # to be consecutive so the live decision never bridges a current gap.
+    tail = bars[-3:]
     if any((b.start - a.start).total_seconds() != 300 for a, b in zip(tail, tail[1:])):
         raise DataError("btc_quick_candle_gap")
     from v4_bitcoin_signals import _aggregate
