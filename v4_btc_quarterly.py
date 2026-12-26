@@ -137,7 +137,7 @@ def quarterly_message(now, state, preview, note=None):
     """Short NO-ENTRY status card; never presents hypothetical levels as a trade."""
     from zoneinfo import ZoneInfo
     side = preview.get("side", "WAIT")
-    bias = "BUY" if side == "BUY" else "SELL" if side == "SELL" else "NEUTRAL"
+    bias = "شراء" if side == "BUY" else "بيع" if side == "SELL" else "محايد"
     reason = REASONS.get(str(state.get("reason")), "الشروط غير مكتملة")
     if reason not in REASONS.values():
         reason = "البيانات أو شروط الدخول غير مكتملة"
@@ -149,8 +149,8 @@ def quarterly_message(now, state, preview, note=None):
         reason = "السعر ابتعد عن نقطة الرصد"
     return (
         "<b>₿ البيتكوين | حالة السوق · M15</b>\n"
-        "<b>⏸ WAIT  ·  لا تدخل الآن</b>\n"
-        f"الميل: <b>{bias}</b>  |  H1: {_trend_label(state.get('h1_trend'))}  ·  H4: {_trend_label(state.get('h4_trend'))}\n"
+        "<b>⏸ انتظار · لا تدخل الآن</b>\n"
+        f"الميل: <b>{bias}</b>  |  الساعة: {_trend_label(state.get('h1_trend'))}  ·  4 ساعات: {_trend_label(state.get('h4_trend'))}\n"
         f"السبب: {reason}\n"
         + ("\n".join(("✅" if ok else "❌") + " " + label for ok, label in zip(state.get("checks", []), ["اتجاه H1", "اتجاه H4", "اتجاه M15", "شمعة M15", "شمعة M5", "مؤشر RSI", "كسر أو إعادة اختبار"])) + "\n" if state.get("checks") else "")
         + "<i>مراقبة فقط · لا توجد صفقة مؤكدة</i>"
