@@ -31,11 +31,20 @@ def start_observation(store, signal, now):
         "tp1": float(signal["tp1"]), "tp2": float(signal["tp2"]),
         "tp3": float(signal.get("tp3", signal["tp2"])),
         "market_regime": signal.get("market_regime", {}).get("key", "UNCLASSIFIED"),
+        "session": signal.get("session", "UNCLASSIFIED"),
+        "setup_score": signal.get("score"),
+        "checks": list(signal.get("checks") or []),
+        "entry_mode": signal.get("entry_mode", "UNSPECIFIED"),
+        "volatility_regime": signal.get("volatility_regime", "UNCLASSIFIED"),
+        "rr_reference": signal.get("rr_reference"),
+        "liquidity": dict(signal.get("liquidity") or {}),
+        "brain_details": dict(signal.get("brain_details") or {}),
         "status": "OPEN", "tp1_seen": False, "tp1_alerted": False,
-        "tp2_seen": False, "tp2_alerted": False,
+        "tp2_seen": False, "tp2_alerted": False, "tp3_seen": False,
         "last_bar_end": 0, "event": None,
     }
     store.set(ACTIVE_KEY, observed)
+    # Journal a compact, auditable snapshot of why the model emitted this signal.
     _journal(store, {"kind": "SIGNAL", **observed})
     return True
 
@@ -82,28 +91,57 @@ def btc_stats_message(store):
     total_r = sum(e["r_multiple"] for e in scored)
     ambiguous = len(closes) - len(scored)
     rate = f"{len(wins) / len(scored) * 100:.1f}%" if scored else "غير متاح"
-    by_regime = {}
+    gross_profit = sum(e["r_multiple"] for e in scored if e["r_multiple"] > 0)
+    gross_loss = abs(sum(e["r_multiple"] for e in scored if e["r_multiple"] < 0))
+    profit_factor = f"{gross_profit / gross_loss:.2f}" if gross_loss else ("∞" if gross_profit else "غير متاح")
+    expectancy = total_r / len(scored) if scored else None
+    equity, peak, max_drawdown = 0.0, 0.0, 0.0
     for event in scored:
-        key = event.get("market_regime", "UNCLASSIFIED")
-        bucket = by_regime.setdefault(key, {"count": 0, "wins": 0, "r": 0.0})
-        bucket["count"] += 1
-        bucket["wins"] += int(event["r_multiple"] > 0)
-        bucket["r"] += event["r_multiple"]
-    regime_lines = [
-        f"{key}: {value['wins']}/{value['count']} نتائج موجبة · {value['r']:+.2f}R"
-        for key, value in sorted(by_regime.items())
-    ]
-    regime_summary = "\n".join(regime_lines) if regime_lines else "لا توجد نتائج كافية بعد"
+        equity += event["r_multiple"]
+        peak = max(peak, equity)
+        max_drawdown = max(max_drawdown, peak - equity)
+    # Target hit rates use only fully scored observations, not gaps/ambiguous candles.
+    target_lines = []
+    for key, label in (("tp1_seen", "TP1"), ("tp2_seen", "TP2"), ("tp3_seen", "TP3")):
+        hits = sum(bool(e.get(key)) for e in scored)
+        target_lines.append(f"{label}: {hits}/{len(scored)} ({hits / len(scored) * 100:.1f}%)" if scored else f"{label}: غير متاح")
+    def grouped(field):
+        buckets = {}
+        for event in scored:
+            key = event.get(field, "UNCLASSIFIED")
+            bucket = buckets.setdefault(key, {"count": 0, "wins": 0, "r": 0.0})
+            bucket["count"] += 1
+            bucket["wins"] += int(event["r_multiple"] > 0)
+            bucket["r"] += event["r_multiple"]
+        return "\n".join(
+            f"{key}: {v['wins']}/{v['count']} موجبة · {v['r']:+.2f}R"
+            for key, v in sorted(buckets.items())
+        ) or "لا توجد نتائج كافية بعد"
+    sample_note = ("العينة صغيرة؛ لا نستخدمها لتعديل الاستراتيجية." if len(scored) < 30
+                   else "العينة بلغت 30 نتيجة قابلة للقياس؛ يلزم اختبار خارج العينة قبل أي تعديل.")
     return (
         "₿ <b>سجل مراقبة البيتكوين</b>\n"
         f"إشارات أُرسلت: {len(signals)}\n"
         f"متابعات أُغلقت: {len(closes)}\n"
         f"نتائج قابلة للقياس: {len(scored)}\n"
         f"غير محسومة/غير مكتملة: {ambiguous}\n"
-        f"نسبة النتائج الموجبة في النموذج: {rate}\n"
+        f"نسبة النتائج الموجبة بالنموذج: {rate}\n"
+        f"متوسط النتيجة: {expectancy:+.2f}R\n" if expectancy is not None else
+        "₿ <b>سجل مراقبة البيتكوين</b>\n"
+        f"إشارات أُرسلت: {len(signals)}\n"
+        f"متابعات أُغلقت: {len(closes)}\n"
+        f"نتائج قابلة للقياس: {len(scored)}\n"
+        f"غير محسومة/غير مكتملة: {ambiguous}\n"
+        f"نسبة النتائج الموجبة بالنموذج: {rate}\n"
+    ) + (
+        f"عامل الربح/الخسارة: {profit_factor}\n"
+        f"أقصى تراجع تراكمي: {max_drawdown:.2f}R\n"
         f"مجموع R النموذجي قبل الرسوم: {total_r:+.2f}\n"
-        f"الأداء حسب حالة السوق:\n{regime_summary}\n"
-        "هذه ليست أرباح حساب حقيقي، ولا تفترض تنفيذ الإشارات."
+        "نسبة وصول الأهداف:\n" + "\n".join(target_lines) + "\n"
+        "الأداء حسب الاتجاه:\n" + grouped("side") + "\n"
+        "الأداء حسب حالة السوق:\n" + grouped("market_regime") + "\n"
+        + sample_note + "\n"
+        "هذه نتائج متابعة افتراضية، وليست أرباح حساب حقيقي ولا تفترض تنفيذ الإشارات."
     )
 
 
@@ -135,6 +173,12 @@ def follow_observation(store, notifier, provider, now):
         if stopped and (tp1 or tp2 or tp3):
             _close(store, trade, "SAME_BAR_AMBIGUOUS", now)
             return "ambiguous"
+        if tp1:
+            trade["tp1_seen"] = True
+        if tp2:
+            trade["tp2_seen"] = True
+        if tp3:
+            trade["tp3_seen"] = True
         if stopped:
             risk = abs(trade["entry"] - trade["original_sl"])
             if trade["side"] == "BUY":
@@ -161,11 +205,9 @@ def follow_observation(store, notifier, provider, now):
         new_tp1 = tp1 and not trade["tp1_seen"]
         new_tp2 = tp2 and not trade["tp2_seen"]
         if new_tp1:
-            trade["tp1_seen"] = True
             # The break-even reference applies from the next completed candle.
             trade["sl"] = trade["entry"]
         if new_tp2:
-            trade["tp2_seen"] = True
             # After TP2, protect the first target from the next completed candle.
             trade["sl"] = trade["tp1"]
         if new_tp1 or new_tp2:
