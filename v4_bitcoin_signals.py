@@ -387,7 +387,7 @@ def _message(signal, now):
         if invalidation is not None else ""
     )
     return (
-        "<b>₿ البيتكوين | خطة الصفقة · M15</b>\n"
+        "<b>₿ البيتكوين | الإشارة الرئيسية · M15</b>\n"
         f"<b>{side}</b>  ·  <b>{signal['score']}/7</b>\n"
         "━━━━━━━━━━━━━━\n"
         f"<code>منطقة الدخول</code>  <b>${entry_low:,.2f} – ${entry_high:,.2f}</b>\n"
