@@ -184,6 +184,52 @@ class BitcoinSignalsTests(unittest.TestCase):
         self.assertEqual(len(self.telegram.messages), 1)
 
 
+
+    def test_h1_h4_misalignment_returns_consistent_eight_checks(self):
+        from v4_bitcoin_signals import analyze_btc
+        now = datetime(2026, 12, 26, 22, 10, tzinfo=UTC)
+        start_m5 = now - timedelta(hours=10)
+        m5 = [Bar(start_m5 + timedelta(minutes=5*i), 100000, 100030, 99970, 100010, 5)
+              for i in range(120)]
+        start_h1 = datetime(2026, 12, 21, 23, 0, tzinfo=UTC)
+        h1 = [Bar(start_h1 + timedelta(hours=i), 100000, 100030, 99970, 100010, 60)
+              for i in range(120)]
+
+        class Provider:
+            def candles(self, at, minutes):
+                return m5 if minutes == 5 else h1
+
+        with patch("v4_bitcoin_signals.reversal_watch", return_value={}), \
+             patch("v4_bitcoin_signals._trend", side_effect=["BUY", "SELL"]):
+            result = analyze_btc(now, Provider())
+        self.assertEqual(result["reason"], "h1_h4_not_aligned")
+        self.assertEqual(result["score"], 0)
+        self.assertEqual(len(result["checks"]), 8)
+        self.assertFalse(any(result["checks"]))
+
+    def test_price_moved_wait_keeps_eight_check_contract(self):
+        from v4_bitcoin_signals import analyze_btc
+        now = datetime(2026, 12, 26, 22, 10, tzinfo=UTC)
+        start_m5 = now - timedelta(hours=10)
+        m5 = [Bar(start_m5 + timedelta(minutes=5*i), 100000, 100030, 99970, 100010, 5)
+              for i in range(120)]
+        start_h1 = datetime(2026, 12, 21, 23, 0, tzinfo=UTC)
+        h1 = [Bar(start_h1 + timedelta(hours=i), 100000, 100030, 99970, 100010, 60)
+              for i in range(120)]
+
+        class Provider:
+            def candles(self, at, minutes):
+                return m5 if minutes == 5 else h1
+            def ticker(self, at):
+                return 102000.0
+
+        with patch("v4_bitcoin_signals.reversal_watch", return_value={}), \
+             patch("v4_bitcoin_signals._trend", return_value="BUY"):
+            result = analyze_btc(now, Provider())
+        self.assertEqual(result["reason"], "btc_price_moved_too_far")
+        self.assertEqual(result["score"], 1)
+        self.assertEqual(len(result["checks"]), 8)
+
     def test_stale_coinbase_m5_uses_fresh_binance_fallback(self):
         now = self.now + timedelta(seconds=30)
         final_start = int(now.timestamp() // 300) * 300 - 300
