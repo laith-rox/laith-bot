@@ -57,6 +57,15 @@ class QualityTests(unittest.TestCase):
         self.assertTrue(outcome["liquidity_sweep"])
         self.assertTrue(outcome["context_ok"])
 
+    def test_failed_breakout_hold_is_flagged_as_trap(self):
+        bars = [Bar(self.start + timedelta(minutes=15*i), 95, 100, 90, 97, 15)
+                for i in range(15)]
+        bars[-2] = Bar(bars[-2].start, 101, 104, 100, 103, 15)
+        bars[-1] = Bar(bars[-1].start, 101, 100.2, 98, 99.5, 15)
+        result = detect_liquidity(bars, "BUY", 6)
+        self.assertTrue(result["fake_breakout"])
+        self.assertEqual(result["trap_reason"], "failed_break_and_reclaim")
+
     def test_volume_filters_weekend_and_bad_samples(self):
         self.assertFalse(volume_confirmation([100.]*21 + [105.], "WEEKEND")["ok"])
         self.assertTrue(volume_confirmation([100.]*21 + [125.], "WEEKEND")["ok"])
