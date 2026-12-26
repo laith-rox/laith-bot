@@ -90,6 +90,8 @@ class QualityTests(unittest.TestCase):
         self.assertLess(buy["sl"], 100000)
         self.assertGreater(sell["sl"], 100000)
         self.assertGreater(buy["rr_reference"], 1.55)
+        self.assertGreater(buy["tp3"], buy["tp2"])
+        self.assertLess(sell["tp3"], sell["tp2"])
         self.assertEqual(dynamic_risk(100000, "BUY", 5000, 1, "US")["status"], "WAIT")
 
     def test_sniper_rejects_wrong_direction(self):
@@ -153,6 +155,24 @@ class ObservationTests(unittest.TestCase):
     def test_status_and_journal_do_not_identify_actual_account(self):
         self.assertIn("افتراضية", btc_status_message(self.store))
         self.assertIn("ليست أرباح حساب حقيقي", btc_stats_message(self.store))
+
+
+class TradePlanMessageTests(unittest.TestCase):
+    def test_signal_card_has_zone_three_targets_and_invalidation(self):
+        from v4_bitcoin_signals import _message
+        signal = {
+            "side": "BUY", "score": 6, "entry": 100000,
+            "entry_low": 99900, "entry_high": 100100,
+            "entry_mode": "دخول بعد إعادة الاختبار",
+            "sl": 99500, "tp1": 101000, "tp2": 102000, "tp3": 103000,
+            "invalidation_level": 99800, "checks": [True] * 7,
+        }
+        message = _message(signal, datetime(2026, 11, 8, 10, 0, tzinfo=UTC))
+        for label in ("منطقة الدخول", "طريقة الدخول", "وقف الخسارة SL",
+                      "الهدف 1", "الهدف 2", "الهدف 3", "إلغاء الفكرة"):
+            self.assertIn(label, message)
+        self.assertIn("99,900.00", message)
+        self.assertIn("103,000.00", message)
 
 
 if __name__ == "__main__":

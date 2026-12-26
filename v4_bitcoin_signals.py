@@ -337,7 +337,13 @@ def analyze_btc(now, provider):
     return {
         "status": "SIGNAL", "side": direction, "score": score,
         **trend_context,
-        "entry": price, "sl": risk["sl"], "tp1": risk["tp1"], "tp2": risk["tp2"],
+        "entry": price, "entry_low": price - volatility * .10,
+        "entry_high": price + volatility * .10,
+        "entry_mode": ("دخول بعد إعادة الاختبار" if quality["liquidity"].get("confirmed_retest")
+                       else "دخول بعد سحب السيولة" if quality["liquidity"].get("liquidity_sweep")
+                       else "دخول بعد تأكيد الارتداد"),
+        "sl": risk["sl"], "tp1": risk["tp1"], "tp2": risk["tp2"], "tp3": risk["tp3"],
+        "invalidation_level": final["details"].get("structure_level"),
         "atr15": volatility, "checks": checks, "brain_details": final["details"],
         "liquidity": quality["liquidity"],
         "volume_ratio": quality["volume"]["ratio"],
@@ -367,17 +373,26 @@ def _reversal_message(reversal):
 
 
 def _message(signal, now):
-    """Compact premium Telegram card; levels are spot references, not broker quotes."""
+    """Compact manual BTC plan with entry zone, invalidation and three targets."""
     side = "🟢 شراء" if signal["side"] == "BUY" else "🔴 بيع"
+    invalidation = signal.get("invalidation_level")
+    invalidation_line = (
+        f"<code>إلغاء الفكرة</code>  إغلاق M15 خلف ${invalidation:,.2f}\n"
+        if invalidation is not None else ""
+    )
     return (
-        "<b>₿ البيتكوين | الإشارة الرئيسية · M15</b>\n"
+        "<b>₿ البيتكوين | خطة الصفقة · M15</b>\n"
         f"<b>{side}</b>  ·  <b>{signal['score']}/7</b>\n"
         "━━━━━━━━━━━━━━\n"
-        f"<code>الدخول</code>  <b>${signal['entry']:,.2f}</b>\n"
-        f"<code>وقف الخسارة</code>  <b>${signal['sl']:,.2f}</b>\n"
-        f"<code>الهدف الأول</code>  <b>${signal['tp1']:,.2f}</b>\n"
-        f"<code>الهدف الثاني</code>  <b>${signal['tp2']:,.2f}</b>\n"
-        "━━━━━━━━━━━━━━\n"
+        f"<code>منطقة الدخول</code>  <b>${signal['entry_low']:,.2f} – ${signal['entry_high']:,.2f}</b>\n"
+        f"<code>السعر المرجعي</code>  <b>${signal['entry']:,.2f}</b>\n"
+        f"<code>طريقة الدخول</code>  <b>{signal['entry_mode']}</b>\n"
+        f"<code>وقف الخسارة SL</code>  <b>${signal['sl']:,.2f}</b>\n"
+        f"<code>الهدف 1</code>  <b>${signal['tp1']:,.2f}</b>\n"
+        f"<code>الهدف 2</code>  <b>${signal['tp2']:,.2f}</b>\n"
+        f"<code>الهدف 3</code>  <b>${signal['tp3']:,.2f}</b>\n"
+        + invalidation_line
+        + "━━━━━━━━━━━━━━\n"
         "<code>4 ساعات · ساعة · 15 دقيقة · 5 دقائق</code>\n"
         + "\n".join(("✅" if ok else "❌") + " " + label for ok, label in zip(signal.get("checks", []), CHECK_LABELS_AR)) + "\n"
         + "<i>سعر مرجعي · تنفيذ يدوي فقط</i>"
