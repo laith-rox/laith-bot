@@ -185,7 +185,7 @@ class BitcoinSignalsTests(unittest.TestCase):
 
 
 
-    def test_h1_h4_misalignment_returns_consistent_eight_checks(self):
+    def test_h1_h4_misalignment_is_evaluated_not_rejected_early(self):
         from v4_bitcoin_signals import analyze_btc
         now = datetime(2026, 12, 26, 22, 10, tzinfo=UTC)
         start_m5 = now - timedelta(hours=10)
@@ -202,10 +202,10 @@ class BitcoinSignalsTests(unittest.TestCase):
         with patch("v4_bitcoin_signals.reversal_watch", return_value={}), \
              patch("v4_bitcoin_signals._trend", side_effect=["BUY", "SELL"]):
             result = analyze_btc(now, Provider())
-        self.assertEqual(result["reason"], "h1_h4_not_aligned")
-        self.assertEqual(result["score"], 0)
+        self.assertNotEqual(result.get("reason"), "h1_h4_not_aligned")
+        self.assertIn(result["status"], ("WAIT", "SIGNAL"))
         self.assertEqual(len(result["checks"]), 8)
-        self.assertFalse(any(result["checks"]))
+        self.assertIn("brain_comparison", result)
 
     def test_price_moved_wait_keeps_eight_check_contract(self):
         from v4_bitcoin_signals import analyze_btc

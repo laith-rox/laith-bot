@@ -299,35 +299,45 @@ def analyze_btc(now, provider):
             "close_position": round(close_position, 3)}}
     market_regime = classify_market_regime(h1, h4)
     trend_context = {"h1_trend": direction, "h4_trend": four_hour_trend,
-        "bias": direction if direction == four_hour_trend and direction != "WAIT" else "WAIT",
-        "market_regime": market_regime,
-        **daily_context, "reversal": reversal}
-    if direction == "WAIT" or four_hour_trend != direction:
-        return {"status": "WAIT", "reason": "h1_h4_not_aligned",
-                "score": 0, "checks": [False] * 8, **trend_context}
-    price = provider.ticker(now)
+        "bias": direction if direction == four_hour_trend and direction != "WAIT" else "MIXED",
+        "market_regime": market_regime, **daily_context, "reversal": reversal}
+    ticker = getattr(provider, "ticker", None)
+    price = ticker(now) if callable(ticker) else m5[-1].close
     volatility = atr(m15[-40:])
     if abs(price - m5[-1].close) > max(0.6 * volatility, price * 0.0015):
         return {"status": "WAIT", "reason": "btc_price_moved_too_far",
-                "score": 1, "checks": [True] + [False] * 7, **trend_context}
+                "score": 1, "checks": [False] * 8, **trend_context}
     volumes = getattr(provider, "last_volumes", None)
-    # First score the seven observable conditions. The independent market-quality
-    # gate is then applied as a hard safety veto and becomes condition seven.
-    preliminary = evaluate_seven_conditions(
-        direction, h1, h4, m15, m5, volumes, volatility, True,
-    )
-    if not preliminary["eligible"]:
-        return {"status": "WAIT", "reason": preliminary.get("reason"),
-                "score": preliminary["score"], "checks": preliminary["checks"],
-                "brain_details": preliminary["details"], **trend_context}
 
+    # Compare BUY and SELL as competing hypotheses. Trend disagreement,
+    # volume gaps and a non-directional M15 candle are evidence, not gates.
+    candidates = [
+        evaluate_seven_conditions(side, h1, h4, m15, m5, volumes, volatility, True,
+                                   previous_day=previous_day)
+        for side in ("BUY", "SELL")
+    ]
+    ranked = sorted((("BUY", candidates[0]), ("SELL", candidates[1])),
+                    key=lambda item: (item[1].get("evidence_score", 0), item[1].get("score", 0)),
+                    reverse=True)
+    direction, preliminary = ranked[0]
+    runner_up = ranked[1][1]
+    trend_context["brain_comparison"] = {
+        "buy_evidence": candidates[0].get("evidence_score", 0),
+        "sell_evidence": candidates[1].get("evidence_score", 0),
+        "edge": candidates[0].get("evidence_score", 0) - candidates[1].get("evidence_score", 0),
+    }
+    if not preliminary["eligible"] or preliminary.get("evidence_score", 0) - runner_up.get("evidence_score", 0) < 1:
+        return {"status": "WAIT", "reason": preliminary.get("reason") or "directional_edge_too_small",
+                "side": direction, "score": preliminary["score"],
+                "checks": preliminary["checks"], "brain_details": preliminary["details"],
+                **trend_context}
     quality = quality_gate(
         now, direction, price, m5, m15, volatility,
         volumes, provider.book(), provider.derivatives(),
     )
     final = evaluate_seven_conditions(
         direction, h1, h4, m15, m5, volumes, volatility,
-        quality.get("status") == "OK",
+        quality.get("status") == "OK", previous_day=previous_day,
     )
     checks, score = final["checks"], final["score"]
     if quality["status"] != "OK" or not final["eligible"]:
