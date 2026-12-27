@@ -400,13 +400,13 @@ def _reversal_message(reversal):
             from_time = datetime.fromtimestamp(eta_min, UTC).astimezone(LOCAL).strftime("%H:%M")
             to_time = datetime.fromtimestamp(eta_max, UTC).astimezone(LOCAL).strftime("%H:%M")
             forecast_lines += (
-                f"📍 <b>{label}:</b> <b>${low:,.2f} – ${high:,.2f}</b>\\n"
+                f"📍 <b>{label}:</b> <b>${low:,.2f} – ${high:,.2f}</b>\n"
                 f"⏳ <b>المدة:</b> {duration_min // 60}س {duration_min % 60}د – "
-                f"{duration_max // 60}س {duration_max % 60}د\\n"
-                f"🕒 <b>الانتهاء المحتمل:</b> {from_time} – {to_time} (فلسطين)\\n"
+                f"{duration_max // 60}س {duration_max % 60}د\n"
+                f"🕒 <b>الانتهاء المحتمل:</b> {from_time} – {to_time} (فلسطين)\n"
             )
     else:
-        forecast_lines = "⏳ <b>مدة التصحيح:</b> غير متاحة — البيانات لا تكفي\\n"
+        forecast_lines = "⏳ <b>مدة التصحيح:</b> غير متاحة — البيانات لا تكفي\n"
     probability = reversal.get("target_probability")
     probability_line = (
         f"📊 <b>تقدير وصول المنطقة:</b> <b>{probability:.1f}%</b>\n"
