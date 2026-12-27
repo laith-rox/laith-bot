@@ -384,6 +384,29 @@ def _reversal_message(reversal):
         if low is not None and high is not None else
         "🎯 <b>منطقة الوصول:</b> غير متاحة — لا توجد بيانات كافية\n"
     )
+    forecast = reversal.get("correction_forecast") or {}
+    forecast_lines = ""
+    if forecast.get("available"):
+        for key, label in (("shallow", "السيناريو الأقرب"), ("deep", "السيناريو الأعمق")):
+            item = forecast.get(key) or {}
+            if not item:
+                continue
+            low, high = item.get("low"), item.get("high")
+            duration_min = item.get("duration_min_minutes")
+            duration_max = item.get("duration_max_minutes")
+            eta_min, eta_max = item.get("eta_min_epoch"), item.get("eta_max_epoch")
+            if None in (low, high, duration_min, duration_max, eta_min, eta_max):
+                continue
+            from_time = datetime.fromtimestamp(eta_min, UTC).astimezone(LOCAL).strftime("%H:%M")
+            to_time = datetime.fromtimestamp(eta_max, UTC).astimezone(LOCAL).strftime("%H:%M")
+            forecast_lines += (
+                f"📍 <b>{label}:</b> <b>${low:,.2f} – ${high:,.2f}</b>\n"
+                f"⏳ <b>المدة:</b> {duration_min // 60}س {duration_min % 60}د – "
+                f"{duration_max // 60}س {duration_max % 60}د\n"
+                f"🕒 <b>الانتهاء المحتمل:</b> {from_time} – {to_time} (فلسطين)\n"
+            )
+    else:
+        forecast_lines = "⏳ <b>مدة التصحيح:</b> غير متاحة — البيانات لا تكفي\n"
     probability = reversal.get("target_probability")
     probability_line = (
         f"📊 <b>تقدير وصول المنطقة:</b> <b>{probability:.1f}%</b>\n"
@@ -397,6 +420,7 @@ def _reversal_message(reversal):
         f"🔄 <b>الاتجاه المحتمل:</b> {side_ar}\n"
         + target
         + probability_line
+        + forecast_lines
         + f"🕯️ <b>تأكيد M15:</b> {m15}\n"
         + f"💪 <b>قوة الإشارات:</b> {reversal.get('strength', 0)}%\n"
         + f"🕒 <b>اتجاه الساعة:</b> {trends.get(reversal.get('h1'), '—')}\n"
