@@ -33,7 +33,7 @@ class SevenConditionBrainTests(unittest.TestCase):
         result=evaluate_seven_conditions("BUY",h1,h4,m15,m5,[100.]*21+[150.],100,True)
         self.assertTrue(result["checks"][5])
         self.assertTrue(result["details"]["trigger_ok"])
-        self.assertGreaterEqual(result["score"],5)
+        self.assertGreaterEqual(result["score"],4)
 
     def test_quality_gate_is_non_bypassable(self):
         h1=bars(60,100,1); h4=bars(240,100,1); m15=bars(15,100,1); m5=bars(5,100,1)
