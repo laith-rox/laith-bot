@@ -7,6 +7,7 @@ import math
 from statistics import median
 
 from market import DataError
+from v4_btc_correction import correction_forecast
 
 UTC = timezone.utc
 
@@ -295,6 +296,7 @@ def reversal_watch(h1, h4, m15, m5, atr15):
         # Heuristic estimate only; not a statistically calibrated hit probability.
         target_probability = round(max(35, min(85, 35 + .45 * strength - 4 * max(0, distance_atr - 1))), 1)
 
+    forecast = correction_forecast(base, m15, atr15)
     return {"status": status, "base": base, "side": side,
             "strength": strength, "signals": evidence,
             "h1": h1_side, "h4": h4_side, "rsi5": round(rsi5, 1),
@@ -307,4 +309,5 @@ def reversal_watch(h1, h4, m15, m5, atr15):
             "bar_end": last15.end.timestamp(),
             "bar_high": last15.high, "bar_low": last15.low,
             "bar_close": last15.close, "atr15": atr15,
-            "reference_high": upper, "reference_low": lower}
+            "reference_high": upper, "reference_low": lower,
+            "correction_forecast": forecast}
