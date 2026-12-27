@@ -301,7 +301,8 @@ def analyze_btc(now, provider):
     trend_context = {"h1_trend": direction, "h4_trend": four_hour_trend,
         "bias": direction if direction == four_hour_trend and direction != "WAIT" else "MIXED",
         "market_regime": market_regime, **daily_context, "reversal": reversal}
-    price = provider.ticker(now)
+    ticker = getattr(provider, "ticker", None)
+    price = ticker(now) if callable(ticker) else m5[-1].close
     volatility = atr(m15[-40:])
     if abs(price - m5[-1].close) > max(0.6 * volatility, price * 0.0015):
         return {"status": "WAIT", "reason": "btc_price_moved_too_far",
