@@ -19,7 +19,7 @@ CHECK_LABELS_AR = [
 def evaluate_seven_conditions(side, h1, h4, m15, m5, volumes, atr15, quality_ok):
     """Return auditable evidence. Trend, structure, trigger and risk are hard gates.
 
-    The score is evidence count, not a probability. A candidate needs >=6/8,
+    The score is evidence count, not a probability. A candidate needs >=4/8,
     aligned H1/H4, a confirmed structure break, a directionally confirmed
     completed M15 candle, and either impulse or retest. The independent
     quality gate remains a final safety veto.
@@ -109,7 +109,7 @@ def evaluate_seven_conditions(side, h1, h4, m15, m5, volumes, atr15, quality_ok)
     # plus impulse/retest to all line up on the same completed candle.
     trigger_ok = bool(structure or impulse or retest)
     hard_ok = bool(trend_ok and m15_candle_confirm and trigger_ok and quality_ok)
-    eligible = bool(score >= 5 and hard_ok)
+    eligible = bool(score >= 4 and hard_ok)
     return {
         "score": score, "checks": checks, "eligible": eligible,
         "reason": None if eligible else "eight_condition_brain_not_qualified",
