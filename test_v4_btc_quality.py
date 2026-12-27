@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from market import Bar, DataError
 from v4_btc_quality import (
     btc_session, check_book, detect_liquidity, derivatives_context,
-    dynamic_risk, m5_sniper, volume_confirmation,
+    dynamic_risk, m5_sniper, volume_confirmation, quality_gate,
 )
 from v4_btc_followups import (
     follow_observation, start_observation, btc_status_message, btc_stats_message,
@@ -102,6 +102,18 @@ class QualityTests(unittest.TestCase):
         self.assertGreater(buy["tp3"], buy["tp2"])
         self.assertLess(sell["tp3"], sell["tp2"])
         self.assertEqual(dynamic_risk(100000, "BUY", 5000, 1, "US")["status"], "WAIT")
+
+    def test_noncritical_filters_become_cautions_not_hard_vetoes(self):
+        bars = [Bar(self.start + timedelta(minutes=5*i), 100010, 100020, 99980, 100000, 5)
+                for i in range(60)]
+        m15 = [Bar(self.start + timedelta(minutes=15*i), 100000, 100030, 99970, 100010, 15)
+               for i in range(20)]
+        book = {"bids": [["100000", "2"]], "asks": [["100002", "2"]]}
+        result = quality_gate(self.sun, "BUY", 100001, bars, m15, 100,
+                              [100.]*21+[10.], book, {"available": False})
+        self.assertEqual(result["status"], "OK")
+        self.assertIn("توقيت M5 غير مثالي", result["cautions"])
+        self.assertIn("الحجم ضعيف أو غير متاح", result["cautions"])
 
     def test_sniper_rejects_wrong_direction(self):
         bars = [Bar(self.start + timedelta(minutes=5*i), 95, 101, 92, 99, 5)

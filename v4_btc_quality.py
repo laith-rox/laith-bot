@@ -123,6 +123,8 @@ def check_book(book, side):
         "spread_bps": round(spread_bps, 3),
         "imbalance": round(imbalance, 4),
         "bid": bid, "ask": ask,
+        "spread_ok": spread_bps <= 6,
+        "imbalance_ok": ((imbalance >= -.35) if side == "BUY" else (imbalance <= .35)),
         "ok": spread_bps <= 6 and
             ((imbalance >= -.35) if side == "BUY" else (imbalance <= .35)),
     }
@@ -185,26 +187,38 @@ def quality_gate(now, side, price, m5, m15, atr15, volumes, book, derivatives):
     liquidity = detect_liquidity(m15, side, atr15)
     if liquidity["fake_breakout"]:
         return {"status": "WAIT", "reason": "btc_false_breakout", "liquidity": liquidity}
-    if not liquidity["context_ok"]:
-        return {"status": "WAIT", "reason": "btc_liquidity_not_confirmed", "liquidity": liquidity}
-    if not m5_sniper(m5, side):
-        return {"status": "WAIT", "reason": "btc_sniper_not_confirmed", "liquidity": liquidity}
+    # Only genuine safety failures veto an otherwise valid M15 setup.
+    # Liquidity context, M5 timing, modest volume, and ordinary book imbalance
+    # become cautions rather than stacked independent hard stops.
     volume = volume_confirmation(volumes, session)
-    if not volume["ok"]:
-        return {"status": "WAIT_DATA" if volume["ratio"] is None else "WAIT",
-                "reason": volume["reason"], "volume": volume}
     market = check_book(book, side)
-    if not market["ok"]:
-        return {"status": "WAIT", "reason": "btc_book_spread_or_imbalance", "book": market}
+    if not market["spread_ok"]:
+        return {"status": "WAIT", "reason": "btc_book_spread_too_wide", "book": market}
+    extreme_imbalance = (market["imbalance"] <= -.80 if side == "BUY"
+                         else market["imbalance"] >= .80)
+    if extreme_imbalance:
+        return {"status": "WAIT", "reason": "btc_extreme_book_imbalance", "book": market}
     d = derivatives_context(derivatives, side, now)
     if d["risk"] == "CROWDED":
         return {"status": "WAIT", "reason": "btc_crowded_derivatives", "derivatives": d}
     risk = dynamic_risk(price, side, atr15, market["spread_bps"], session)
     if risk["status"] != "OK":
         return risk
+    cautions = []
+    if not liquidity["context_ok"]:
+        cautions.append("السيولة لم تعطِ تأكيداً كاملاً")
+    if not m5_sniper(m5, side):
+        cautions.append("توقيت M5 غير مثالي")
+    if not volume["ok"]:
+        cautions.append("الحجم ضعيف أو غير متاح")
+    if not market["imbalance_ok"]:
+        cautions.append("ميزان دفتر الأوامر غير مؤيد")
+    if not d["available"]:
+        cautions.append("بيانات المشتقات غير متاحة")
     return {
         "status": "OK", "liquidity": liquidity, "volume": volume, "book": market,
         "derivatives": d, "risk": risk, "session": session,
+        "cautions": cautions,
         "trade_timeframe": "M15", "timing": "M5",
         "broker_spread_verified": False,
     }

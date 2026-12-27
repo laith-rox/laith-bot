@@ -353,6 +353,7 @@ def analyze_btc(now, provider):
         "atr15": volatility, "checks": checks, "brain_details": final["details"],
         "liquidity": quality["liquidity"],
         "volume_ratio": quality["volume"]["ratio"],
+        "quality_cautions": quality.get("cautions", []),
         "spot_spread_bps": quality["book"]["spread_bps"],
         "derivatives": quality["derivatives"],
         "session": quality["session"],
@@ -420,6 +421,7 @@ def _message(signal, now):
         if rr is not None:
             rr_lines.append(f"{label}: 1:{rr:.2f}")
     rr_line = "📐 <b>العائد مقابل المخاطرة:</b> " + " · ".join(rr_lines) + "\n" if rr_lines else ""
+    caution_lines = "".join("⚠️ " + item + "\n" for item in signal.get("quality_cautions", []))
     return (
         "<b>₿ البيتكوين | الإشارة الرئيسية · M15</b>\n"
         f"<b>{side}  ·  {signal['score']}/8 شروط</b>\n"
@@ -432,6 +434,7 @@ def _message(signal, now):
         f"🎯 <b>الهدف الثاني:</b> <b>${signal['tp2']:,.2f}</b>\n"
         f"🏁 <b>الهدف الثالث:</b> <b>${signal.get('tp3', signal['tp2']):,.2f}</b>\n"
         + rr_line
+        + caution_lines
         + invalidation_line
         + "━━━━━━━━━━━━━━\n"
         f"🌐 <b>حالة السوق:</b> {regime}\n"

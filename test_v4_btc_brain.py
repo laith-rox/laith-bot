@@ -17,10 +17,23 @@ def bars(minutes, count, trend=1):
 class SevenConditionBrainTests(unittest.TestCase):
     def test_requires_direction_structure_trigger_and_quality(self):
         h1=bars(60,100,1); h4=bars(240,100,1); m15=bars(15,100,1); m5=bars(5,100,1)
-        # A deliberately non-triggering trend must never qualify on score alone.
+        # Even with otherwise aligned trend context, an unconfirmed M15 candle
+        # remains a hard veto.
+        last=m15[-1]
+        m15[-1]=Bar(last.start, last.open+10, last.open+20, last.open-100, last.open-50, 15)
         result=evaluate_seven_conditions("BUY",h1,h4,m15,m5,[100.]*21+[100.],100,True)
         self.assertFalse(result["eligible"])
+        self.assertFalse(result["checks"][5])
         self.assertEqual(len(result["checks"]),8)
+
+    def test_m15_and_trend_remain_hard_gates_but_trigger_is_flexible(self):
+        h1=bars(60,100,1); h4=bars(240,100,1); m15=bars(15,100,1); m5=bars(5,100,1)
+        last=m15[-1]
+        m15[-1]=Bar(last.start, last.open, last.open+160, last.open-20, last.open+140, 15)
+        result=evaluate_seven_conditions("BUY",h1,h4,m15,m5,[100.]*21+[150.],100,True)
+        self.assertTrue(result["checks"][5])
+        self.assertTrue(result["details"]["trigger_ok"])
+        self.assertGreaterEqual(result["score"],5)
 
     def test_quality_gate_is_non_bypassable(self):
         h1=bars(60,100,1); h4=bars(240,100,1); m15=bars(15,100,1); m5=bars(5,100,1)

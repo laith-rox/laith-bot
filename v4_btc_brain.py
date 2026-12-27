@@ -12,7 +12,7 @@ CHECK_LABELS_AR = [
     "إعادة اختبار",
     "تأكيد شمعة M15 المغلقة",
     "الزخم والحجم",
-    "توقيت M5 والمخاطرة",
+    "سلامة السوق والمخاطرة",
 ]
 
 
@@ -105,15 +105,17 @@ def evaluate_seven_conditions(side, h1, h4, m15, m5, volumes, atr15, quality_ok)
     checks = [trend_ok, bool(liquidity), bool(structure), bool(impulse),
               bool(retest), m15_candle_confirm, bool(momentum_volume), bool(quality_ok)]
     score = sum(checks)
-    hard_ok = (trend_ok and bool(structure) and m15_candle_confirm
-               and (bool(impulse) or bool(retest)) and bool(quality_ok))
-    eligible = bool(score >= 6 and hard_ok)
+    # Keep directional confirmations mandatory, but do not require structure
+    # plus impulse/retest to all line up on the same completed candle.
+    trigger_ok = bool(structure or impulse or retest)
+    hard_ok = bool(trend_ok and m15_candle_confirm and trigger_ok and quality_ok)
+    eligible = bool(score >= 5 and hard_ok)
     return {
         "score": score, "checks": checks, "eligible": eligible,
         "reason": None if eligible else "eight_condition_brain_not_qualified",
         "details": {
             "liquidity": bool(liquidity), "structure_level": level,
-            "impulse": bool(impulse), "retest": bool(retest),
+            "impulse": bool(impulse), "retest": bool(retest), "trigger_ok": trigger_ok,
             "m15_candle_confirm": m15_candle_confirm,
             "rsi5": round(float(rsi5), 2), "volume_ratio": round(volume_ratio, 3) if volume_ratio is not None else None,
             "trend_h1": bool(trend_h1), "trend_h4": bool(trend_h4),
