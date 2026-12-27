@@ -104,7 +104,7 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(dynamic_risk(100000, "BUY", 5000, 1, "US")["status"], "WAIT")
 
     def test_noncritical_filters_become_cautions_not_hard_vetoes(self):
-        bars = [Bar(self.start + timedelta(minutes=5*i), 100000, 100020, 99980, 100010, 5)
+        bars = [Bar(self.start + timedelta(minutes=5*i), 100010, 100020, 99980, 100000, 5)
                 for i in range(60)]
         m15 = [Bar(self.start + timedelta(minutes=15*i), 100000, 100030, 99970, 100010, 15)
                for i in range(20)]
