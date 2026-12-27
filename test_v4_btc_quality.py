@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from market import Bar, DataError
 from v4_btc_quality import (
     btc_session, check_book, detect_liquidity, derivatives_context,
-    dynamic_risk, m5_sniper, volume_confirmation,
+    dynamic_risk, m5_sniper, volume_confirmation, quality_gate,
 )
 from v4_btc_followups import (
     follow_observation, start_observation, btc_status_message, btc_stats_message,
