@@ -104,9 +104,10 @@ def evaluate_seven_conditions(side, h1, h4, m15, m5, volumes, atr15, quality_ok,
                  int(impulse) + int(retest) + int(m15_confirm) +
                  int(momentum) + int(volume_ok))
     trigger = bool(liquidity or structure or impulse or retest or m15_confirm)
-    # 4 weighted evidence points plus an actual price-action trigger; no single
-    # EMA direction or M15 candle pattern is a mandatory directional gate.
-    eligible = bool(quality_ok and trigger and raw_score >= 4)
+    # A real M15 price-action trigger plus 3 evidence points is enough to
+    # qualify a cautious candidate. Remaining checks describe conviction;
+    # they are not a checklist that every item must pass.
+    eligible = bool(quality_ok and trigger and raw_score >= 3)
     return {
         "score": min(8, sum(checks)), "evidence_score": raw_score,
         "checks": checks, "eligible": eligible,
@@ -122,3 +123,17 @@ def evaluate_seven_conditions(side, h1, h4, m15, m5, volumes, atr15, quality_ok,
             "trend_score": trend_score, "daily": daily_details,
         },
     }
+
+
+
+def classify_opportunity(evidence_score, directional_edge):
+    """Classify evidence strength; this is a heuristic grade, not probability."""
+    try:
+        score, edge = int(evidence_score), int(directional_edge)
+    except (TypeError, ValueError, OverflowError):
+        return "WAIT"
+    if edge < 1 or score < 3:
+        return "WAIT"
+    if score >= 6 and edge >= 2:
+        return "STRONG"
+    return "GOOD"
