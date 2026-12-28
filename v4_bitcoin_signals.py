@@ -576,9 +576,12 @@ class BitcoinSignalPublisher:
             if self._quarterly_enabled():
                 return self._quarterly_report(now, slot, signal, note="cooldown")
             return "cooldown"
-        # One unresolved BTC observation at a time; this never blocks gold.
+        # Keep one observation at a time. A same-side setup is a duplicate
+        # while the current observation is open; an opposite-side qualified
+        # setup is allowed through and supersedes the old observation as
+        # unscored (never a win/loss) in the virtual journal.
         active = self.store.get("v4_btc_observed_active") or {}
-        if active.get("status") == "OPEN":
+        if active.get("status") == "OPEN" and active.get("side") == signal.get("side"):
             if self._quarterly_enabled():
                 return self._quarterly_report(now, slot, signal, note="active_observation")
             return "active_observation"

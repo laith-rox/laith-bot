@@ -24,7 +24,17 @@ def start_observation(store, signal, now):
     """Capture only a valid model plan; it does not mean a manual trade was filled."""
     existing = store.get(ACTIVE_KEY)
     if existing and existing.get("status") == "OPEN":
-        return False
+        # Keep one observation at a time, but do not let an obsolete direction
+        # suppress a newly qualified opposite-side signal indefinitely.
+        if existing.get("side") == signal.get("side"):
+            return False
+        superseded = dict(existing)
+        superseded["status"] = "CLOSED"
+        superseded["event"] = "SUPERSEDED_BY_OPPOSITE_SIGNAL"
+        superseded["closed"] = float(now.timestamp())
+        superseded["r_multiple"] = None
+        store.set(ACTIVE_KEY, superseded)
+        _journal(store, {"kind": "CLOSE", **superseded})
     try:
         side = signal["side"]
         entry, sl = float(signal["entry"]), float(signal["sl"])
