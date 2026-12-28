@@ -105,7 +105,7 @@ class BitcoinSignalsTests(unittest.TestCase):
             self.assertEqual(self.publisher.cycle(self.now), "already_sent")
         self.assertEqual(len(self.telegram.messages), 1)
         msg = self.telegram.messages[0]
-        self.assertIn("لا تدخل الآن", msg)
+        self.assertIn("انتظار مؤقت", msg)
         self.assertIn("انتظار", msg)
         self.assertTrue(self.store.get("v4_btc_quarterly_last")["no_entry"])
         self.assertIsNone(self.store.get("v4_btc_last_sent_slot"))
@@ -117,7 +117,7 @@ class BitcoinSignalsTests(unittest.TestCase):
         with patch.dict(os.environ, {"V4_BTC_QUARTERLY_REPORTS_ENABLED": "1"}), \
              patch("v4_bitcoin_signals.analyze_btc", side_effect=DataError("btc_quote_stale")):
             self.assertEqual(self.publisher.cycle(self.now), "weak_sent")
-        self.assertIn("لا تدخل الآن", self.telegram.messages[0])
+        self.assertIn("انتظار مؤقت", self.telegram.messages[0])
         self.assertIn("لا توجد صفقة مؤكدة", self.telegram.messages[0])
         self.assertNotIn("100,000.00", self.telegram.messages[0])
         self.assertIsNone(self.store.get("v4_btc_observed_active"))
@@ -139,7 +139,7 @@ class BitcoinSignalsTests(unittest.TestCase):
              patch("v4_bitcoin_signals.analyze_btc", return_value=SIGNAL):
             self.assertEqual(self.publisher.cycle(self.now), "weak_sent")
         self.assertIn("فترة التهدئة", self.telegram.messages[0])
-        self.assertIn("لا تدخل الآن", self.telegram.messages[0])
+        self.assertIn("انتظار مؤقت", self.telegram.messages[0])
         self.assertIsNone(self.store.get("v4_btc_observed_active"))
         self.assertEqual(self.store.get("v4_btc_last_sent_side"), "BUY")
 

@@ -53,7 +53,7 @@ class WeakQuarterlyTests(unittest.TestCase):
         self.assertLess(result["sl"], result["price"])
         self.assertGreater(result["tp1"], result["price"])
         card = quarterly_message(self.now, self.wait, result)
-        self.assertIn("لا تدخل الآن", card)
+        self.assertIn("انتظار مؤقت", card)
         self.assertIn("انتظار", card)
         self.assertIn("شراء", card)
         self.assertIn("الساعة:", card)
@@ -98,7 +98,7 @@ class WeakQuarterlyTests(unittest.TestCase):
         result = weak_preview(self.now, MarketStub(self.now, live=False), self.wait, _aggregate)
         self.assertIsNone(result["price"])
         card = quarterly_message(self.now, self.wait, result)
-        self.assertIn("لا تدخل الآن", card)
+        self.assertIn("انتظار مؤقت", card)
         self.assertNotIn("وقف افتراضي", card)
 
     def test_unverified_data_hides_levels_even_when_candles_look_good(self):
@@ -107,7 +107,7 @@ class WeakQuarterlyTests(unittest.TestCase):
         }, _aggregate)
         self.assertEqual(result["side"], "WAIT")
         self.assertIsNone(result["price"])
-        self.assertIn("لا تدخل الآن", quarterly_message(self.now, {"status": "WAIT_DATA"}, result))
+        self.assertIn("انتظار مؤقت", quarterly_message(self.now, {"status": "WAIT_DATA"}, result))
 
     def test_existing_confirmed_signal_in_cooldown_is_not_called_weak(self):
         card = quarterly_message(self.now, {
@@ -115,7 +115,7 @@ class WeakQuarterlyTests(unittest.TestCase):
             "h1_trend": "BUY", "h4_trend": "BUY",
         }, {"side": "BUY", "score": 6, "price": None}, note="cooldown")
         self.assertIn("إشارة مكررة", card)
-        self.assertIn("لا تدخل الآن", card)
+        self.assertIn("انتظار مؤقت", card)
         self.assertNotIn("صفقة ضعيفة", card)
 
     def test_future_candle_is_not_accepted(self):

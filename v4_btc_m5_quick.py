@@ -113,10 +113,19 @@ def analyze_quick(now, provider):
     }
     # Require M5 EMA direction, M5 candle body and RSI, in addition to >=4/6.
     # H4 isn't a hard blocker for a quick trade, so counter-trend M5 is possible.
-    buy_ok = (buy >= 4 and buy - sell >= 2 and
-              ctx["buy"][0] and ctx["buy"][2] and ctx["buy"][4])
-    sell_ok = (sell >= 4 and sell - buy >= 2 and
-               ctx["sell"][0] and ctx["sell"][2] and ctx["sell"][4])
+    from v4_btc_quality import detect_liquidity
+    m15 = __import__("v4_bitcoin_signals")._aggregate(bars, 15)
+    m15_atr = _float(atr(m15[-20:]))
+    buy_liq = detect_liquidity(m15, "BUY", m15_atr)
+    sell_liq = detect_liquidity(m15, "SELL", m15_atr)
+    bodies = [abs(b.close - b.open) for b in bars[-5:-1]]
+    acceleration = abs(last.close - last.open) >= max(sum(bodies) / len(bodies) * 1.15, .12 * ctx["atr5"])
+    buy_total = buy + int(buy_liq["liquidity_sweep"]) + int(acceleration)
+    sell_total = sell + int(sell_liq["liquidity_sweep"]) + int(acceleration)
+    buy_ok = (buy_total >= 4 and buy_total - sell_total >= 1 and
+              ctx["buy"][0] and ctx["buy"][2] and ctx["buy"][4] and not buy_liq["fake_breakout"])
+    sell_ok = (sell_total >= 4 and sell_total - buy_total >= 1 and
+               ctx["sell"][0] and ctx["sell"][2] and ctx["sell"][4] and not sell_liq["fake_breakout"])
     if not (buy_ok or sell_ok):
         return result
     side = "BUY" if buy_ok else "SELL"
@@ -149,11 +158,14 @@ def analyze_quick(now, provider):
     # Snapshot imbalance is recorded as context, not used as directional magic.
     return {
         **result, "status": "SIGNAL", "reason": None, "side": side,
-        "score": buy if buy_ok else sell,
+        "score": buy_total if buy_ok else sell_total,
         "entry": price, "sl": stop, "tp1": tp1, "tp2": tp2,
         "spread_bps": depth["spread_bps"],
         "book_imbalance": depth["imbalance"], "atr5": round(volatility, 2),
         "counter_m15": ctx["m15_bias"] != side,
+        "liquidity_sweep": buy_liq["liquidity_sweep"] if side == "BUY" else sell_liq["liquidity_sweep"],
+        "fake_breakout": buy_liq["fake_breakout"] if side == "BUY" else sell_liq["fake_breakout"],
+        "momentum_acceleration": acceleration,
     }
 
 

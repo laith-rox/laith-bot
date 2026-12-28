@@ -244,7 +244,7 @@ class TradePlanMessageTests(unittest.TestCase):
             self.assertIn(label, message)
         self.assertIn("99,900.00", message)
         self.assertIn("103,000.00", message)
-        self.assertIn("6/8 شروط", message)
+        self.assertIn("قوة الأدلة: 6/8", message)
         self.assertIn("العائد مقابل المخاطرة", message)
         self.assertIn("TP1: 1:2.00", message)
         self.assertIn("📍 <b>منطقة الدخول:</b>", message)
