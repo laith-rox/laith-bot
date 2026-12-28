@@ -14,7 +14,9 @@ UTC = timezone.utc
 
 REASONS = {
     "h1_h4_not_aligned": "اتجاه H1 وH4 غير متوافق",
-    "btc_conditions_not_met": "شروط الدخول الفنية غير مكتملة",
+    "btc_conditions_not_met": "الأدلة الفنية ما زالت ضعيفة",
+    "evidence_not_yet_convincing": "قوة الأدلة لا تكفي لترجيح اتجاه واضح",
+    "directional_edge_too_small": "الشراء والبيع متقاربان في قوة الأدلة",
     "seven_condition_brain_not_qualified": "شروط عقل البيتكوين الجديد غير مكتملة",
     "eight_condition_brain_not_qualified": "تأكيد شمعة 15 دقيقة أو بقية الشروط غير مكتمل",
     "btc_price_moved_too_far": "السعر ابتعد عن منطقة الدخول",
@@ -24,6 +26,12 @@ REASONS = {
     "low_volume": "حجم تداول ضعيف",
     "volume_unavailable": "حجم تداول غير متاح",
     "btc_book_spread_or_imbalance": "سبريد أو ضغط أوامر غير مناسب",
+    "btc_book_spread_too_wide": "فارق السعر مرتفع — حماية من دخول مكلف",
+    "btc_extreme_book_imbalance": "ضغط دفتر الأوامر معاكس بقوة",
+    "btc_extreme_volatility": "تقلب السوق مرتفع جداً",
+    "btc_cost_exceeds_risk": "تكلفة الدخول أعلى من هامش المخاطرة",
+    "btc_spread_adjusted_rr_low": "العائد مقابل المخاطرة غير مناسب",
+    "btc_invalid_levels": "مستويات الوقف والأهداف غير صالحة",
     "btc_crowded_derivatives": "ازدحام مراكز العقود",
     "btc_quote_orderbook_mismatch": "اختلاف سعر السوق ودفتر الأوامر",
     "btc_quote_stale": "السعر الحي غير موثوق",
@@ -152,7 +160,7 @@ def quarterly_message(now, state, preview, note=None):
     trends = {"BUY": "شراء", "SELL": "بيع", "WAIT": "انتظار"}
     market = state.get("market_regime", {}).get("label_ar", "غير متاح")
     checks = "\n".join(
-        ("✅" if ok else "❌") + " " + label
+        ("✅" if ok else "➖") + " " + label
         for ok, label in zip(state.get("checks", []), CHECK_LABELS_AR)
     )
     votes = ""
@@ -163,7 +171,7 @@ def quarterly_message(now, state, preview, note=None):
         )
     return (
         "<b>₿ BTC/USD | حالة السوق · M15</b>\n"
-        "<b>⏸ انتظار — لا تدخل الآن</b>\n"
+        "<b>⏸ انتظار مؤقت</b>\n"
         "━━━━━━━━━━━━━━\n"
         f"🧭 <b>الميل الحالي:</b> {bias}\n"
         f"🕒 <b>اتجاه الساعة:</b> {trends.get(state.get('h1_trend'), 'غير متاح')}\n"
@@ -171,7 +179,7 @@ def quarterly_message(now, state, preview, note=None):
         f"🌐 <b>حالة السوق:</b> {market}\n"
         + votes
         + f"🟡 <b>سبب عدم الدخول:</b> {reason}\n"
-        + ("<b>فحص الشروط الثمانية:</b>\n" + checks + "\n" if checks else "")
+        + ("<b>مساهمات التحليل (غير إلزامية):</b>\n" + checks + "\n" if checks else "")
         + f"🕰 <b>وقت الرصد:</b> {local_time} — توقيت فلسطين\n"
         + "<i>مراقبة فقط · لا توجد صفقة مؤكدة أو تنفيذ آلي.</i>"
     )
