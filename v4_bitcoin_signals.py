@@ -14,7 +14,7 @@ import requests
 from engine import atr, ema, rsi
 from market import Bar, DataError, require_fresh
 from v4_btc_quality import quality_gate, reversal_watch
-from v4_btc_brain import evaluate_seven_conditions, CHECK_LABELS_AR
+from v4_btc_brain import evaluate_seven_conditions, classify_opportunity, CHECK_LABELS_AR
 from v4_btc_regime import classify_market_regime
 from v4_btc_followups import start_observation
 from v4_btc_reversal_journal import (
@@ -326,7 +326,9 @@ def analyze_btc(now, provider):
         "sell_evidence": candidates[1].get("evidence_score", 0),
         "edge": candidates[0].get("evidence_score", 0) - candidates[1].get("evidence_score", 0),
     }
-    if not preliminary["eligible"] or preliminary.get("evidence_score", 0) - runner_up.get("evidence_score", 0) < 1:
+    directional_edge = preliminary.get("evidence_score", 0) - runner_up.get("evidence_score", 0)
+    opportunity_grade = classify_opportunity(preliminary.get("evidence_score", 0), directional_edge)
+    if not preliminary["eligible"] or opportunity_grade == "WAIT":
         return {"status": "WAIT", "reason": preliminary.get("reason") or "directional_edge_too_small",
                 "side": direction, "score": preliminary["score"],
                 "checks": preliminary["checks"], "brain_details": preliminary["details"],
@@ -350,8 +352,15 @@ def analyze_btc(now, provider):
         return {"status": "WAIT", "reason": "btc_quote_orderbook_mismatch", "score": score,
                 "checks": checks, **trend_context}
     risk = quality["risk"]
+    opportunity_grade = classify_opportunity(final.get("evidence_score", 0), directional_edge)
+    if opportunity_grade == "WAIT":
+        return {"status": "WAIT", "reason": "evidence_not_yet_convincing",
+                "side": direction, "score": score, "checks": checks, **trend_context}
     return {
         "status": "SIGNAL", "side": direction, "score": score,
+        "opportunity_grade": opportunity_grade,
+        "opportunity_label": "فرصة قوية" if opportunity_grade == "STRONG" else "فرصة جيدة",
+        "directional_edge": directional_edge,
         **trend_context,
         "entry": price, "entry_low": price - volatility * .10,
         "entry_high": price + volatility * .10,
@@ -439,7 +448,7 @@ def _message(signal, now):
     invalidation = signal.get("invalidation_level")
     regime = signal.get("market_regime", {}).get("label_ar", "غير متاح")
     checks = "\n".join(
-        ("✅" if ok else "❌") + " " + label
+        ("✅" if ok else "➖") + " " + label
         for ok, label in zip(signal.get("checks", []), CHECK_LABELS_AR)
     )
     invalidation_line = (
@@ -458,7 +467,8 @@ def _message(signal, now):
     caution_lines = "".join("⚠️ " + item + "\n" for item in signal.get("quality_cautions", []))
     return (
         "<b>₿ البيتكوين | الإشارة الرئيسية · M15</b>\n"
-        f"<b>{side}  ·  {signal['score']}/8 شروط</b>\n"
+        f"<b>{signal.get('opportunity_label', 'فرصة جيدة')} · {side}</b>\n"
+        f"<i>قوة الأدلة: {signal['score']}/8 · ليست شروطاً إلزامية</i>\n"
         "━━━━━━━━━━━━━━\n"
         f"📍 <b>منطقة الدخول:</b> <b>${entry_low:,.2f} – ${entry_high:,.2f}</b>\n"
         f"💵 <b>السعر المرجعي:</b> <b>${entry:,.2f}</b>\n"
