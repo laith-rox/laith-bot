@@ -109,11 +109,11 @@ class WeakQuarterlyTests(unittest.TestCase):
         self.assertIsNone(result["price"])
         self.assertIn("انتظار مؤقت", quarterly_message(self.now, {"status": "WAIT_DATA"}, result))
 
-    def test_existing_confirmed_signal_in_cooldown_is_not_called_weak(self):
+    def test_existing_confirmed_duplicate_signal_is_not_called_weak(self):
         card = quarterly_message(self.now, {
             "status": "SIGNAL", "score": 6,
             "h1_trend": "BUY", "h4_trend": "BUY",
-        }, {"side": "BUY", "score": 6, "price": None}, note="cooldown")
+        }, {"side": "BUY", "score": 6, "price": None}, note="duplicate")
         self.assertIn("إشارة مكررة", card)
         self.assertIn("انتظار مؤقت", card)
         self.assertNotIn("صفقة ضعيفة", card)

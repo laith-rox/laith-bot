@@ -11,6 +11,9 @@ import math
 
 from engine import atr, ema, rsi
 from market import DataError
+from v4_btc_followups import (
+    confirm_observation, discard_observation, find_duplicate, start_observation,
+)
 
 LOG = logging.getLogger("laith.v4.btc.quick")
 UTC = timezone.utc
@@ -166,6 +169,8 @@ def analyze_quick(now, provider):
         "liquidity_sweep": buy_liq["liquidity_sweep"] if side == "BUY" else sell_liq["liquidity_sweep"],
         "fake_breakout": buy_liq["fake_breakout"] if side == "BUY" else sell_liq["fake_breakout"],
         "momentum_acceleration": acceleration,
+        # Setup identity anchor: the M15 level this side is working against.
+        "setup_level": buy_liq["resistance"] if side == "BUY" else sell_liq["support"],
     }
 
 
@@ -194,7 +199,7 @@ def message_quick(signal, now):
 
 
 class BTCQuickPublisher:
-    """Independent 5m scan, no order APIs, no reuse of the main BTC trade journal."""
+    """Independent 5m scan, no order APIs; alerts are tracked in the M5 lane."""
 
     def __init__(self, store, notifier, provider=None):
         self.store = store
@@ -226,20 +231,24 @@ class BTCQuickPublisher:
                  result.get("sell_score"))
         if result["status"] != "SIGNAL":
             return "wait"
-        # Do not spam repeated M5 messages in the same direction.
-        same = self.store.get("v4_btc_quick_last_side") == result["side"]
-        since = now.timestamp() - float(self.store.get("v4_btc_quick_last_at") or 0)
-        if same and 0 <= since < 15 * 60:
-            self.store.set("v4_btc_quick_status", {**result, "status": "COOLDOWN"})
-            return "cooldown"
+        # Suppress only the same M5 opportunity, never every same-side setup.
+        if find_duplicate(self.store, result, now, "M5"):
+            self.store.set("v4_btc_quick_status", {**result, "status": "DUPLICATE"})
+            return "duplicate"
+        signal_id = start_observation(self.store, result, now, "M5", delivery="UNCONFIRMED")
+        if not signal_id:
+            LOG.warning("btc_quick_rejected reason=untrackable_levels")
+            return "invalid_levels"
         try:
             sent = self.notifier is not None and self.notifier.send(message_quick(result, now)) is True
         except Exception:
             LOG.exception("btc_quick_delivery_exception")
-            return "undelivered"
+            sent = False
         if not sent:
+            discard_observation(self.store, signal_id, now)
             LOG.warning("btc_quick_delivery_failed")
             return "undelivered"
+        confirm_observation(self.store, signal_id, now)
         self.store.set("v4_btc_quick_last_sent_slot", slot)
         self.store.set("v4_btc_quick_last_at", now.timestamp())
         self.store.set("v4_btc_quick_last_side", result["side"])

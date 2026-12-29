@@ -134,7 +134,7 @@ class M5QuickTests(unittest.TestCase):
         self.assertEqual(self.telegram.sent, [])
         self.assertEqual(self.store.get("v4_btc_quick_status")["status"], "WAIT_DATA")
 
-    def test_independent_5m_signal_and_cooldown(self):
+    def test_independent_5m_signal_and_duplicate(self):
         provider = Provider(self.now, "BUY")
         runner = BTCQuickPublisher(self.store, self.telegram, provider)
         with patch("v4_btc_m5_quick.rsi", return_value=61):
@@ -142,11 +142,11 @@ class M5QuickTests(unittest.TestCase):
             self.assertEqual(runner.cycle(self.now), "already_checked")
             # A new closed M5 candle is required; never recycle the previous bar.
             runner.provider = Provider(self.now + timedelta(minutes=5), "BUY")
-            self.assertEqual(runner.cycle(self.now + timedelta(minutes=5)), "cooldown")
+            self.assertEqual(runner.cycle(self.now + timedelta(minutes=5)), "duplicate")
         self.assertEqual(len(self.telegram.sent), 1)
         self.assertIn("فرصة سريعة · M5", self.telegram.sent[0])
         self.assertIn("وقف الخسارة", self.telegram.sent[0])
-        self.assertIsNone(self.store.get("v4_btc_observed_active"))
+        self.assertEqual([r["lane"] for r in self.store.get("v4_btc_signals")], ["M5"])
         self.assertIsNone(self.store.get("v4_btc_last_sent_slot"))
         self.assertIsNone(self.store.get("v4_active"))
 
