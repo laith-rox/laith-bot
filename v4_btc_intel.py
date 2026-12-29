@@ -10,6 +10,7 @@ import logging
 import math
 import os
 import re
+import threading
 import xml.etree.ElementTree as ElementTree
 from zoneinfo import ZoneInfo
 
@@ -40,6 +41,9 @@ LEAD = 31 * 60          # the 5-minute tick after T-31m gives a ~30 minute warni
 REACTION = 30 * 60
 GIVE_UP = 6 * 3600
 CALENDAR_MAX_AGE = 2 * 3600
+HEADLINE_MAX_AGE = 3600
+OIL_MAX_AGE = 45 * 60
+STUCK_AFTER = 60
 
 TIER_AR = {"weak": "ضعيف", "medium": "متوسط", "strong": "قوي", "exceptional": "استثنائي"}
 # Heuristic multiples of current M15 ATR; not calibrated to measured reactions.
@@ -47,6 +51,71 @@ TIER_ATR = {"weak": (.5, 1), "medium": (1, 2), "strong": (1.5, 3), "exceptional"
 LEAN_AR = {"UP": "صعود", "DOWN": "هبوط", "NONE": "غير محدد"}
 CRYPTO_WORDS = re.compile(
     r"\b(bitcoin|btc|crypto\w*|digital asset\w*|stablecoin\w*|spot etf|exchange-traded product)\b", re.I)
+
+
+# ---------- background fetching ----------
+
+class Background:
+    """Runs provider fetches off the shared Telegram/gold loop.
+
+    One daemon thread per provider name and never two at once, so a hung source
+    can hold at most its own thread. Workers only fetch: results are applied by
+    the caller's thread, which alone touches SQLite and Telegram. Daemon threads
+    never delay process exit.
+    """
+
+    def __init__(self):
+        self._jobs = {}
+        self._closed = False
+
+    def start(self, name, fetch, now):
+        """False when this provider is still in flight (or uncollected), or closed."""
+        if self._closed or name in self._jobs:
+            return False
+        job = {"at": now.timestamp(), "done": threading.Event(), "value": None,
+               "error": None, "warned": False}
+        self._launch(name, job, fetch, now)
+        self._jobs[name] = job
+        return True
+
+    def _launch(self, name, job, fetch, now):
+        threading.Thread(target=self._run, args=(job, fetch, now), daemon=True,
+                         name=f"btc-intel-{name}").start()
+
+    @staticmethod
+    def _run(job, fetch, now):
+        try:
+            job["value"] = fetch(now)
+        except Exception as exc:
+            job["error"] = type(exc).__name__
+        else:
+            job["ok"] = True
+        finally:
+            job["done"].set()
+
+    def take(self, name, now):
+        """Finished job for this provider, or None. Never waits."""
+        job = self._jobs.get(name)
+        if job is None:
+            return None
+        if not job["done"].is_set():
+            if not job["warned"] and now.timestamp() - job["at"] > STUCK_AFTER:
+                job["warned"] = True
+                LOG.warning("btc_provider_fetch_stuck provider=%s", name)
+            return None
+        del self._jobs[name]
+        if not job.get("ok"):
+            LOG.warning("btc_provider_unavailable provider=%s reason=%s", name, job["error"])
+        return job
+
+    def wait(self, timeout):
+        """For tests and diagnostics only; the runtime loop never calls this."""
+        return all([job["done"].wait(timeout) for job in list(self._jobs.values())])
+
+    def close(self):
+        """Stop new fetches and drop pending results. Does not wait for hung sockets."""
+        self._closed = True
+        self._jobs.clear()
 
 
 # ---------- providers ----------
@@ -111,7 +180,7 @@ def parse_rss(document, now, source):
             items.append({"id": link, "title": title[:160], "url": link, "source": source,
                           "time": published.timestamp(),
                           "summary": (node.findtext("description") or "")[:600]})
-    return [x for x in items if 0 <= now.timestamp() - x["time"] <= 3600]
+    return [x for x in items if 0 <= now.timestamp() - x["time"] <= HEADLINE_MAX_AGE]
 
 
 def parse_status(payload, now):
@@ -133,26 +202,23 @@ def parse_status(payload, now):
 
 class NewsProvider:
     def __init__(self, session=None):
-        self.session = session or requests.Session()
+        # The module opens a fresh session per call: nothing is shared by threads.
+        self.session = session or requests
 
     def calendar(self, now):
         return parse_calendar(_get(self.session, CALENDAR_URL).json(), now)
 
-    def headlines(self, now):
-        """Official sources only. A failed source is skipped and logged."""
-        items = []
-        sources = (
-            ("fed", lambda: parse_rss(_get(self.session, FED_URL).content, now, "Federal Reserve")),
-            ("sec", lambda: [x for x in parse_rss(_get(self.session, SEC_URL).content, now, "SEC")
-                             if CRYPTO_WORDS.search(x["title"] + " " + x["summary"])]),
-            ("coinbase", lambda: parse_status(_get(self.session, COINBASE_STATUS_URL).json(), now)),
-        )
-        for name, fetch in sources:
-            try:
-                items.extend(fetch())
-            except Exception as exc:
-                LOG.warning("btc_headline_source_unavailable source=%s reason=%s", name, type(exc).__name__)
-        return items
+    def headline_sources(self):
+        """Official sources only, fetched independently so one cannot hold back another."""
+        return {
+            "fed": lambda now: parse_rss(
+                _get(self.session, FED_URL).content, now, "Federal Reserve"),
+            "sec": lambda now: [
+                x for x in parse_rss(_get(self.session, SEC_URL).content, now, "SEC")
+                if CRYPTO_WORDS.search(x["title"] + " " + x["summary"])],
+            "coinbase": lambda now: parse_status(
+                _get(self.session, COINBASE_STATUS_URL).json(), now),
+        }
 
     def etf_flows(self, now):
         """No trustworthy credential-free feed is configured: unavailable, never zero."""
@@ -161,13 +227,13 @@ class NewsProvider:
 
 class OilProvider:
     def __init__(self, session=None):
-        self.session = session or requests.Session()
+        self.session = session or requests
 
     def brent(self, now):
         result = _get(self.session, OIL_URL).json()["chart"]["result"][0]
         points = [(t, c) for t, c in zip(result["timestamp"], result["indicators"]["quote"][0]["close"])
                   if isinstance(c, (int, float)) and math.isfinite(c) and c > 0 and t <= now.timestamp()]
-        if not points or now.timestamp() - points[-1][0] > 45 * 60:
+        if not points or now.timestamp() - points[-1][0] > OIL_MAX_AGE:
             raise ValueError("oil_stale")
         stamp, price = points[-1]
         earlier = [c for t, c in points if t <= stamp - 86400]
@@ -324,12 +390,20 @@ def _send(notifier, message):
 
 
 class BTCIntel:
-    def __init__(self, news=None, oil=None):
+    def __init__(self, news=None, oil=None, background=None):
         self.news = news or NewsProvider()
         self.oil = oil or OilProvider()
+        self.background = background or Background()
+
+    def close(self):
+        self.background.close()
 
     def tick(self, store, notifier, market, now):
-        """Called every 5 minutes. Each part fails alone."""
+        """Called every 5 minutes. Each part fails alone.
+
+        Calendar, headline and oil requests run in the background and are applied
+        when finished, normally on the next tick.
+        """
         if os.getenv("V4_BTC_INTEL_ENABLED", "1") != "1":
             return
         bars = self._safe("memory", self._memory, store, market, now) or []
@@ -360,17 +434,23 @@ class BTCIntel:
             store.set("v4_btc_memory_hour", hour)
         return m5
 
+    def _apply_calendar(self, store, now):
+        job = self.background.take("calendar", now)
+        if job and job.get("ok"):
+            # Age counts from the request, so a late answer is never "fresh".
+            store.set(CALENDAR_KEY, {"fetched": job["at"], "events": job["value"]})
+
     def _refresh_calendar(self, store, now):
+        """Cached events only; starting a refresh never waits for it."""
+        self._apply_calendar(store, now)
         cached = store.get(CALENDAR_KEY) or {}
         stamp = now.timestamp()
         # Refresh faster around releases so revisions and actuals are seen.
         near = any(-GIVE_UP <= x["time"] - stamp <= 3600 for x in cached.get("events", []))
         if stamp - cached.get("fetched", 0) >= (290 if near else 1790):
-            try:
-                cached = {"fetched": stamp, "events": self.news.calendar(now)}
-                store.set(CALENDAR_KEY, cached)
-            except Exception as exc:
-                LOG.warning("btc_calendar_unavailable reason=%s", type(exc).__name__)
+            if self.background.start("calendar", self.news.calendar, now):
+                self._apply_calendar(store, now)
+                cached = store.get(CALENDAR_KEY) or {}
         if stamp - cached.get("fetched", 0) > CALENDAR_MAX_AGE:
             return []
         return cached.get("events", [])
@@ -434,32 +514,60 @@ class BTCIntel:
         store.set(EVENTS_KEY, tracked)
 
     def _headlines(self, store, notifier, now):
-        if now.timestamp() - (store.get("v4_btc_headlines_checked") or 0) < 590:
-            return
-        store.set("v4_btc_headlines_checked", now.timestamp())
+        sources = self.news.headline_sources()
+        items = self._ready_headlines(sources, now)
+        stamp = now.timestamp()
+        if stamp - (store.get("v4_btc_headlines_checked") or 0) >= 590:
+            started = [self.background.start("headlines_" + name, fetch, now)
+                       for name, fetch in sources.items()]
+            if any(started):
+                store.set("v4_btc_headlines_checked", stamp)
+                items += self._ready_headlines(sources, now)
         seen = store.get(HEADLINES_KEY) or []
         sent = 0
-        for item in self.news.headlines(now):
-            if item["id"] in seen or sent >= 3:
+        for item in items:
+            # Re-checked here: a result may have waited since it was fetched.
+            if (item["id"] in seen or sent >= 3
+                    or not 0 <= stamp - item["time"] <= HEADLINE_MAX_AGE):
                 continue
             if _send(notifier, headline_message(item)):
                 seen.append(item["id"])
                 sent += 1
                 store.set(HEADLINES_KEY, seen[-200:])
 
+    def _ready_headlines(self, sources, now):
+        items = []
+        for name in sources:
+            job = self.background.take("headlines_" + name, now)
+            if job and job.get("ok"):
+                items.extend(job["value"])
+        return items
+
     def _oil(self, store, notifier, now):
+        # Collect first so a finished job never blocks the next request.
+        self._apply_oil(store, notifier, now)
         state = store.get(OIL_KEY) or {}
         stamp = now.timestamp()
-        if stamp - state.get("checked", 0) < 1790:
+        if (stamp - state.get("checked", 0) >= 1790
+                and self.background.start("oil", self.oil.brent, now)):
+            state["checked"] = stamp
+            store.set(OIL_KEY, state)
+            self._apply_oil(store, notifier, now)
+
+    def _apply_oil(self, store, notifier, now):
+        job = self.background.take("oil", now)
+        if not job or not job.get("ok"):
             return
-        state["checked"] = stamp
-        store.set(OIL_KEY, state)
-        state["latest"] = self.oil.brent(now)
-        change = state["latest"]["change_pct"]
+        latest = job["value"]
+        if now.timestamp() - latest["time"] > OIL_MAX_AGE:
+            return
+        state = store.get(OIL_KEY) or {}
+        state["latest"] = latest
+        change = latest["change_pct"]
         if abs(change) >= 4:
             key = now.astimezone(LOCAL).date().isoformat() + (":up" if change > 0 else ":down")
             if state.get("alerted") != key and _send(
-                    notifier, oil_message(state["latest"], classify_oil_cause(()))):
+                    notifier, oil_message(latest, classify_oil_cause(()))):
                 state["alerted"] = key
         store.set(OIL_KEY, state)
 

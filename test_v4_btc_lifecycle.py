@@ -1,9 +1,13 @@
 """Multi-signal BTC lifecycle: identity, independent closure, restart recovery."""
 from datetime import datetime, timedelta, timezone
+import glob
 import os
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
+
+import requests
 
 from market import Bar, DataError
 from storage import Store
@@ -195,11 +199,13 @@ class LifecycleTests(unittest.TestCase):
 import v4_btc_daily as daily
 import v4_btc_memory as memory
 from v4_btc_intel import (
-    BTCIntel, EVENTS_KEY, FORECAST_LOG_KEY, LOCAL, OilProvider, classify_oil_cause,
-    forecast, parse_calendar, parse_rss, parse_status, report_extra,
+    Background, BTCIntel, CALENDAR_KEY, EVENTS_KEY, FORECAST_LOG_KEY, HEADLINES_KEY, LOCAL,
+    NewsProvider, OIL_KEY, OilProvider, classify_oil_cause, forecast, parse_calendar, parse_rss,
+    parse_status, report_extra,
 )
 from v4_btc_reversal_journal import reversal_alert_due, reversal_alert_sent
 from v4_bitcoin_signals import CoinbaseBTC
+from v4_telegram import V4Telegram
 
 
 class StoreCase(unittest.TestCase):
@@ -345,8 +351,15 @@ class News:
             raise ValueError("down")
         return [dict(x) for x in self.events]
 
-    def headlines(self, now):
-        return self.items
+    def headline_sources(self):
+        return {"fake": lambda now: self.items}
+
+
+class Inline(Background):
+    """Runs each fetch immediately: message logic without thread timing."""
+
+    def _launch(self, name, job, fetch, now):
+        self._run(job, fetch, now)
 
 
 class Oil:
@@ -375,7 +388,7 @@ class Market:
 
 class IntelTests(StoreCase):
     def tick(self, news, at, oil=None, telegram=None):
-        BTCIntel(news, oil or Oil()).tick(self.store, telegram or self.telegram, Market(), at)
+        BTCIntel(news, oil or Oil(), Inline()).tick(self.store, telegram or self.telegram, Market(), at)
 
     def setUp(self):
         super().setUp()
@@ -483,6 +496,218 @@ class IntelTests(StoreCase):
                     raise RuntimeError("x")
 
         self.assertEqual(follow_observation(self.store, self.telegram, Broken(), NOW), "idle")
+
+
+def item(at, ident="h1"):
+    return {"id": ident, "title": "statement", "url": "https://x.example/" + ident,
+            "source": "Federal Reserve", "time": at.timestamp(), "summary": ""}
+
+
+class Gate:
+    """A provider call that blocks until released. No assertion depends on timing:
+    a caller that waited for it would see `returned` set."""
+
+    def __init__(self, value=None, error=None):
+        self.value, self.error = value, error
+        self.calls = 0
+        self.release, self.returned = threading.Event(), threading.Event()
+
+    def __call__(self, now=None, *args, **kwargs):
+        self.calls += 1
+        self.release.wait(5)  # safety net so a regression fails instead of hanging CI
+        self.returned.set()
+        if self.error:
+            raise self.error
+        return self.value
+
+
+class Sources:
+    def __init__(self, **gates):
+        self.gates = gates
+        self.calendar = gates.get("calendar", lambda now: [])
+        self.brent = gates.get("oil", Oil().brent)
+
+    def headline_sources(self):
+        return {k: v for k, v in self.gates.items() if k in ("fed", "sec", "coinbase")}
+
+
+class LiveMarket(Market):
+    def __init__(self, intel):
+        self.intel = intel
+
+
+class NonBlockingTests(StoreCase):
+    PROVIDERS = ("calendar", "fed", "sec", "coinbase", "oil")
+
+    def setUp(self):
+        super().setUp()
+        self.store.set(daily.LAST_KEY, "2026-11-07")
+        self.gates = []
+
+    def tearDown(self):
+        for gate in self.gates:
+            gate.release.set()
+        super().tearDown()
+
+    def gate(self, *args, **kwargs):
+        self.gates.append(Gate(*args, **kwargs))
+        return self.gates[-1]
+
+    def intel(self, **gates):
+        sources = Sources(**gates)
+        return BTCIntel(sources, sources)
+
+    def loop_once(self, intel, at):
+        """The runtime's work: BTC follow tick, BTC analysis, then Telegram polling."""
+        polled = []
+
+        class Client:
+            def __init__(self, token, chat_id):
+                pass
+
+            def read(self, method, **params):
+                polled.append(method)
+                return []
+
+        chat = V4Telegram("fake", self.store, chat_id="1", client_cls=Client)
+        follow_observation(self.store, self.telegram, LiveMarket(intel), at)
+        with patch.dict(os.environ, {"V4_BTC_QUARTERLY_REPORTS_ENABLED": "0"}):
+            publisher = BitcoinSignalPublisher(self.store, self.telegram, provider=object())
+            with patch("v4_bitcoin_signals.analyze_btc", return_value=signal()):
+                result = publisher.cycle(at)
+        chat.poll()
+        return result, polled
+
+    def test_each_hanging_provider_leaves_analysis_and_polling_responsive(self):
+        for name in self.PROVIDERS:
+            with self.subTest(provider=name):
+                gate = self.gate([])
+                intel = self.intel(**{name: gate})
+                self.store.set("v4_btc_headlines_checked", 0)
+                self.store.set(OIL_KEY, {})
+                self.store.set(CALENDAR_KEY, {})
+                for i in range(12):  # an hour of ticks
+                    result, polled = self.loop_once(intel, NOW + timedelta(minutes=5 * i))
+                    self.assertEqual(polled, ["getUpdates"])
+                self.assertFalse(gate.returned.is_set())
+                self.assertEqual(gate.calls, 1)  # never a duplicate concurrent fetch
+                alive = [t for t in threading.enumerate() if t.name.startswith("btc-intel-")
+                         and t.name.endswith(name) and t.is_alive()]
+                self.assertEqual(len(alive), 1)
+                self.assertTrue(alive[0].daemon)
+                gate.release.set()
+                alive[0].join(5)
+
+    def test_all_hanging_is_bounded_to_one_thread_per_provider(self):
+        gates = {name: self.gate([]) for name in self.PROVIDERS}
+        intel = self.intel(**gates)
+        before = threading.active_count()
+        for i in range(24):
+            intel.tick(self.store, self.telegram, Market(), NOW + timedelta(minutes=5 * i))
+        self.assertEqual(threading.active_count() - before, len(self.PROVIDERS))
+        self.assertEqual([g.calls for g in gates.values()], [1] * 5)
+        self.assertFalse(any(g.returned.is_set() for g in gates.values()))
+        self.assertEqual(self.telegram.sent, [])
+
+    def test_timeouts_in_the_real_providers_stay_off_the_loop(self):
+        for provider in ("news", "oil"):
+            with self.subTest(provider=provider):
+                gate = self.gate(error=requests.Timeout("slow"))
+
+                class Session:
+                    get = staticmethod(lambda *a, **k: gate())
+
+                news = NewsProvider(Session()) if provider == "news" else Sources()
+                oil = OilProvider(Session()) if provider == "oil" else Oil()
+                intel = BTCIntel(news, oil)
+                self.store.set("v4_btc_headlines_checked", 0)
+                self.store.set(OIL_KEY, {})
+                self.store.set(CALENDAR_KEY, {})
+                intel.tick(self.store, self.telegram, Market(), NOW)
+                self.assertFalse(gate.returned.is_set())
+                gate.release.set()
+                self.assertTrue(intel.background.wait(5))
+                with self.assertLogs("laith.v4.btc.intel", "WARNING") as logs:
+                    intel.tick(self.store, self.telegram, Market(), NOW + timedelta(minutes=5))
+                self.assertIn("reason=Timeout", " ".join(logs.output))
+                intel.background.wait(5)
+                self.assertEqual(self.telegram.sent, [])
+
+    def test_hung_source_does_not_hold_back_the_others_and_is_reported(self):
+        fed = self.gate([])
+        intel = self.intel(fed=fed, sec=lambda now: [item(NOW, "sec")])
+        intel.tick(self.store, self.telegram, Market(), NOW)
+        sec_done = [t for t in threading.enumerate() if t.name == "btc-intel-headlines_sec"]
+        for thread in sec_done:
+            thread.join(5)
+        with self.assertLogs("laith.v4.btc.intel", "WARNING") as logs:
+            intel.tick(self.store, self.telegram, Market(), NOW + timedelta(minutes=5))
+        self.assertIn("btc_provider_fetch_stuck provider=headlines_fed", " ".join(logs.output))
+        self.assertEqual(self.store.get(HEADLINES_KEY), ["sec"])
+
+    def test_results_are_applied_on_a_later_tick_from_the_loop_thread(self):
+        release = self.gate([event()])
+        intel = self.intel(calendar=release, oil=lambda now: Oil(-5.).brent(now))
+        at = RELEASE - timedelta(minutes=35)
+        intel.tick(self.store, self.telegram, Market(), at)
+        release.release.set()
+        self.assertTrue(intel.background.wait(5))
+        intel.news.calendar = self.gate([])  # the next refresh does not answer
+        intel.tick(self.store, self.telegram, Market(), at + timedelta(minutes=5))
+        self.assertEqual(self.store.get(CALENDAR_KEY)["fetched"], at.timestamp())
+        text = "\n".join(self.telegram.sent)
+        self.assertIn("تنبيه خبر", text)
+        self.assertIn("النفط", text)
+
+    def test_late_results_are_not_treated_as_fresh(self):
+        calendar = self.gate([event()])
+        fed = self.gate([item(NOW)])
+        oil = self.gate(Oil(-6.).brent(NOW))
+        intel = self.intel(calendar=calendar, fed=fed, oil=oil)
+        intel.tick(self.store, self.telegram, Market(), NOW)
+        for gate in (calendar, fed, oil):
+            gate.release.set()
+        self.assertTrue(intel.background.wait(5))
+        # Sources go quiet, then the old answers are collected three hours later.
+        intel.news = Sources(calendar=self.gate([]), fed=self.gate([]))
+        intel.oil = Sources(oil=self.gate(None))
+        intel.tick(self.store, self.telegram, Market(), NOW + timedelta(hours=3))
+        self.assertEqual(self.telegram.sent, [])
+        self.assertNotIn("latest", self.store.get(OIL_KEY))
+        self.assertEqual(self.store.get(CALENDAR_KEY)["fetched"], NOW.timestamp())
+
+    def test_cache_is_reused_then_expires_when_the_source_fails(self):
+        news = News([event(time=(NOW + timedelta(hours=10)).timestamp())])
+        intel = BTCIntel(news, Oil(), Inline())
+        self.assertEqual(len(intel._refresh_calendar(self.store, NOW)), 1)
+        news.fail = True
+        self.assertEqual(len(intel._refresh_calendar(self.store, NOW + timedelta(hours=1))), 1)
+        self.assertEqual(intel._refresh_calendar(self.store, NOW + timedelta(hours=2, seconds=1)), [])
+
+    def test_shutdown_drops_pending_work_and_restart_fetches_again(self):
+        hung = self.gate([item(NOW)])
+        intel = self.intel(fed=hung)
+        intel.tick(self.store, self.telegram, Market(), NOW)
+        intel.close()  # returns while the request is still blocked
+        self.assertFalse(hung.returned.is_set())
+        intel.tick(self.store, self.telegram, Market(), NOW + timedelta(minutes=15))
+        self.assertEqual(hung.calls, 1)
+        hung.release.set()
+        self.restart()
+        fresh = BTCIntel(News(items=[item(NOW)]), Oil(), Inline())
+        fresh.tick(self.store, self.telegram, Market(), NOW + timedelta(minutes=20))
+        self.assertEqual(self.store.get(HEADLINES_KEY), ["h1"])
+
+
+class CompileTests(unittest.TestCase):
+    def test_every_btc_module_compiles(self):
+        root = os.path.dirname(os.path.abspath(__file__))
+        names = glob.glob(os.path.join(root, "v4_btc_*.py")) + [
+            os.path.join(root, "v4_bitcoin_signals.py")]
+        self.assertGreaterEqual(len(names), 10)
+        for name in names:
+            with open(name, "rb") as source:
+                compile(source.read(), name, "exec")
 
 
 class ReversalAlertTests(StoreCase):
