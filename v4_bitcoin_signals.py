@@ -16,7 +16,9 @@ from market import Bar, DataError, require_fresh
 from v4_btc_quality import quality_gate, reversal_watch
 from v4_btc_brain import evaluate_seven_conditions, classify_opportunity, CHECK_LABELS_AR
 from v4_btc_regime import classify_market_regime
-from v4_btc_followups import start_observation
+from v4_btc_followups import (
+    confirm_observation, discard_observation, find_duplicate, start_observation,
+)
 from v4_btc_reversal_journal import (
     advance_reversal_observations, record_reversal_alert,
 )
@@ -446,6 +448,10 @@ def _message(signal, now):
     entry_low = signal.get("entry_low", entry)
     entry_high = signal.get("entry_high", entry)
     invalidation = signal.get("invalidation_level")
+    # A level on the winning side of entry would read as already cancelled.
+    if invalidation is not None and not (invalidation < entry if signal["side"] == "BUY"
+                                         else invalidation > entry):
+        invalidation = None
     regime = signal.get("market_regime", {}).get("label_ar", "غير متاح")
     checks = "\n".join(
         ("✅" if ok else "➖") + " " + label
@@ -570,21 +576,11 @@ class BitcoinSignalPublisher:
             if self._quarterly_enabled():
                 return self._quarterly_report(now, slot, signal)
             return "wait"
-        last_time = float(self.store.get("v4_btc_last_sent_at") or 0)
-        last_side = self.store.get("v4_btc_last_sent_side")
-        if last_side == signal["side"] and now.timestamp() - last_time < 45 * 60:
+        # Suppress only the same opportunity; open signals never block new ones.
+        if find_duplicate(self.store, signal, now):
             if self._quarterly_enabled():
-                return self._quarterly_report(now, slot, signal, note="cooldown")
-            return "cooldown"
-        # Keep one observation at a time. A same-side setup is a duplicate
-        # while the current observation is open; an opposite-side qualified
-        # setup is allowed through and supersedes the old observation as
-        # unscored (never a win/loss) in the virtual journal.
-        active = self.store.get("v4_btc_observed_active") or {}
-        if active.get("status") == "OPEN" and active.get("side") == signal.get("side"):
-            if self._quarterly_enabled():
-                return self._quarterly_report(now, slot, signal, note="active_observation")
-            return "active_observation"
+                return self._quarterly_report(now, slot, signal, note="duplicate")
+            return "duplicate"
         # Last-second live reference guard before Telegram publishing.
         if hasattr(self.provider, "ticker") and abs((datetime.now(UTC) - now).total_seconds()) < 90:
             try:
@@ -597,12 +593,24 @@ class BitcoinSignalPublisher:
                 if self._quarterly_enabled():
                     return self._quarterly_report(now, slot, signal, note="price_moved")
                 return "price_moved"
-        if self.notifier and self.notifier.send(_message(signal, now)) is True:
-            self.store.set("v4_btc_last_sent_slot", slot)
-            self.store.set("v4_btc_last_sent_at", now.timestamp())
-            self.store.set("v4_btc_last_sent_side", signal["side"])
-            start_observation(self.store, signal, now)
-            LOG.info("btc_signal_sent side=%s score=%s slot=%s", signal["side"], signal["score"], slot)
-            return "sent"
-        LOG.warning("btc_signal_delivery_failed")
-        return "undelivered"
+        # Reserve before sending: a crash mid-send must not repeat or orphan it.
+        signal_id = start_observation(self.store, signal, now, delivery="UNCONFIRMED")
+        if not signal_id:
+            LOG.warning("btc_signal_rejected reason=untrackable_levels")
+            return "invalid_levels"
+        try:
+            sent = self.notifier is not None and self.notifier.send(_message(signal, now)) is True
+        except Exception:
+            LOG.exception("btc_signal_delivery_exception")
+            sent = False
+        if not sent:
+            discard_observation(self.store, signal_id, now)
+            LOG.warning("btc_signal_delivery_failed")
+            return "undelivered"
+        confirm_observation(self.store, signal_id, now)
+        self.store.set("v4_btc_last_sent_slot", slot)
+        self.store.set("v4_btc_last_sent_at", now.timestamp())
+        self.store.set("v4_btc_last_sent_side", signal["side"])
+        LOG.info("btc_signal_sent side=%s score=%s slot=%s id=%s",
+                 signal["side"], signal["score"], slot, signal_id)
+        return "sent"

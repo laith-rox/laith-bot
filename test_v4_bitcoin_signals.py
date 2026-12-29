@@ -8,6 +8,7 @@ from v4_bitcoin_signals import (
     BitcoinSignalPublisher, _aggregate, _bars, _continuous_recent, _message,
 )
 from market import Bar
+from v4_btc_followups import start_observation
 
 UTC = timezone.utc
 
@@ -131,17 +132,15 @@ class BitcoinSignalsTests(unittest.TestCase):
             self.assertEqual(self.publisher.cycle(self.now), "undelivered")
         self.assertIsNone(self.store.get("v4_btc_quarterly_last_slot"))
 
-    def test_cooldown_gets_no_entry_card_not_fake_weak_trade(self):
+    def test_duplicate_gets_no_entry_card_not_fake_weak_trade(self):
         import os
-        self.store.set("v4_btc_last_sent_side", "BUY")
-        self.store.set("v4_btc_last_sent_at", self.now.timestamp() - 1200)
+        start_observation(self.store, SIGNAL, self.now - timedelta(minutes=20))
         with patch.dict(os.environ, {"V4_BTC_QUARTERLY_REPORTS_ENABLED": "1"}), \
              patch("v4_bitcoin_signals.analyze_btc", return_value=SIGNAL):
             self.assertEqual(self.publisher.cycle(self.now), "weak_sent")
-        self.assertIn("فترة التهدئة", self.telegram.messages[0])
+        self.assertIn("إشارة مكررة", self.telegram.messages[0])
         self.assertIn("انتظار مؤقت", self.telegram.messages[0])
-        self.assertIsNone(self.store.get("v4_btc_observed_active"))
-        self.assertEqual(self.store.get("v4_btc_last_sent_side"), "BUY")
+        self.assertEqual(len(self.store.get("v4_btc_signals")), 1)
 
     def test_strong_alert_stays_separate_in_quarterly_mode(self):
         import os
@@ -170,12 +169,11 @@ class BitcoinSignalsTests(unittest.TestCase):
             self.assertEqual(self.publisher.cycle(self.now), "undelivered")
         self.assertIsNone(self.store.get("v4_btc_last_sent_slot"))
 
-    def test_cooldown_for_same_direction(self):
+    def test_recent_same_direction_no_longer_blocks_a_new_setup(self):
         self.store.set("v4_btc_last_sent_side", "BUY")
         self.store.set("v4_btc_last_sent_at", self.now.timestamp() - 20 * 60)
         with patch("v4_bitcoin_signals.analyze_btc", return_value=SIGNAL):
-            self.assertEqual(self.publisher.cycle(self.now), "cooldown")
-        self.assertEqual(self.telegram.messages, [])
+            self.assertEqual(self.publisher.cycle(self.now), "sent")
 
     def test_works_on_sunday(self):
         self.assertEqual(self.now.weekday(), 6)

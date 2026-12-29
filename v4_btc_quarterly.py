@@ -150,10 +150,8 @@ def quarterly_message(now, state, preview, note=None):
     side = preview.get("side", "WAIT")
     bias = "شراء" if side == "BUY" else "بيع" if side == "SELL" else "محايد"
     reason = REASONS.get(str(state.get("reason")), "الشروط الفنية غير مكتملة")
-    if note == "cooldown":
-        reason = "إشارة مكررة ضمن فترة التهدئة"
-    elif note == "active_observation":
-        reason = "هناك إشارة سابقة قيد المتابعة"
+    if note == "duplicate":
+        reason = "نفس الفرصة أُرسلت سابقاً — إشارة مكررة"
     elif note == "price_moved":
         reason = "السعر ابتعد عن منطقة الدخول"
     local_time = now.astimezone(ZoneInfo("Asia/Hebron")).strftime("%H:%M")

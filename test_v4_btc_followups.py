@@ -45,28 +45,6 @@ class BTCFollowupIntegrityTests(unittest.TestCase):
                 self.assertIsNone(store.get(ACTIVE_KEY))
                 self.assertIsNone(store.get(JOURNAL_KEY))
 
-    def test_same_side_open_observation_still_blocks_duplicate(self):
-        store = Store()
-        store.set(ACTIVE_KEY, {"status": "OPEN", "side": "BUY"})
-        signal = {"side": "BUY", "entry": 100000, "sl": 99000,
-                  "tp1": 101000, "tp2": 102000}
-        self.assertFalse(start_observation(store, signal, NOW))
-        self.assertEqual(store.get(ACTIVE_KEY)["side"], "BUY")
-        self.assertEqual(store.get(JOURNAL_KEY), None)
-
-    def test_opposite_signal_supersedes_open_observation_without_scoring(self):
-        store = Store()
-        store.set(ACTIVE_KEY, {"status": "OPEN", "side": "SELL", "entry": 100000})
-        signal = {"side": "BUY", "entry": 100000, "sl": 99000,
-                  "tp1": 101000, "tp2": 102000, "tp3": 103000, "score": 5}
-        self.assertTrue(start_observation(store, signal, NOW))
-        events = store.get(JOURNAL_KEY)
-        self.assertEqual(events[0]["kind"], "CLOSE")
-        self.assertEqual(events[0]["event"], "SUPERSEDED_BY_OPPOSITE_SIGNAL")
-        self.assertIsNone(events[0]["r_multiple"])
-        self.assertEqual(store.get(ACTIVE_KEY)["status"], "OPEN")
-        self.assertEqual(store.get(ACTIVE_KEY)["side"], "BUY")
-
     def test_stats_exclude_boolean_nan_and_infinite_r_results(self):
         store = Store()
         store.set(JOURNAL_KEY, [
