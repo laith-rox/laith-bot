@@ -3,7 +3,9 @@
 This transport is isolated from the official bot. It only reports V4 paper/research
 state and never sends broker orders.
 """
+import hashlib
 import logging
+import time
 
 from transport import Telegram
 from v4_btc_followups import btc_stats_message, btc_status_message
@@ -271,6 +273,15 @@ class V4Telegram:
     def __init__(self, token, store, chat_id=None, pair_code=None, client_cls=Telegram):
         self.store = store
         self.pair_code = str(pair_code or "").strip()
+        self._recent_message_hashes = {}
+        # Durable, cross-process duplicate guard. The SQLite database is on the
+        # service's persistent volume and BEGIN IMMEDIATE makes claim atomic.
+        if hasattr(self.store, "db"):
+            self.store.db.execute(
+                "CREATE TABLE IF NOT EXISTS telegram_message_dedupe "
+                "(fingerprint TEXT PRIMARY KEY, claimed_at REAL NOT NULL)"
+            )
+            self.store.db.commit()
         self.client = None
         if token:
             saved = str(chat_id or store.get("v4_telegram_chat_id") or "0")
@@ -281,14 +292,65 @@ class V4Telegram:
     def paired_chat(self):
         return str(self.store.get("v4_telegram_chat_id") or "")
 
+    def _claim_message(self, chat_id, message):
+        fingerprint = hashlib.sha256(
+            (str(chat_id) + "\\0" + str(message).strip()).encode("utf-8")
+        ).hexdigest()
+        now = time.time()
+        window = 120.0
+        db = getattr(self.store, "db", None)
+        if db is not None:
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute(
+                    "SELECT claimed_at FROM telegram_message_dedupe WHERE fingerprint=?",
+                    (fingerprint,),
+                ).fetchone()
+                if row and now - float(row[0]) < window:
+                    return None
+                db.execute(
+                    "INSERT INTO telegram_message_dedupe(fingerprint, claimed_at) VALUES (?, ?) "
+                    "ON CONFLICT(fingerprint) DO UPDATE SET claimed_at=excluded.claimed_at",
+                    (fingerprint, now),
+                )
+                db.execute(
+                    "DELETE FROM telegram_message_dedupe WHERE claimed_at < ?",
+                    (now - 86400,),
+                )
+            return (fingerprint, now, True)
+        previous = self._recent_message_hashes.get(fingerprint)
+        if previous is not None and now - previous < window:
+            return None
+        self._recent_message_hashes[fingerprint] = now
+        return (fingerprint, now, False)
+
+    def _release_message_claim(self, claim):
+        fingerprint, claimed_at, durable = claim
+        if durable:
+            with self.store.db:
+                self.store.db.execute(
+                    "DELETE FROM telegram_message_dedupe WHERE fingerprint=? AND claimed_at=?",
+                    (fingerprint, claimed_at),
+                )
+        elif self._recent_message_hashes.get(fingerprint) == claimed_at:
+            self._recent_message_hashes.pop(fingerprint, None)
+
     def send(self, message):
         if not self.client:
             return False
         chat_id = self.paired_chat()
         if not chat_id:
             return False
+        claim = self._claim_message(chat_id, message)
+        if claim is None:
+            LOG.warning("telegram_duplicate_suppressed window_seconds=120")
+            return False
         self.client.chat_id = chat_id
         outcome = self.client.send(message)
+        # Only release a claim when Telegram explicitly rejected the request.
+        # Keep uncertain outcomes locked to avoid a second copy after a timeout.
+        if outcome.status in ("failed", "retry"):
+            self._release_message_claim(claim)
         LOG.info("telegram_delivery status=%s message_id=%s error=%s", outcome.status, outcome.message_id, outcome.error)
         return outcome.status == "sent"
 
