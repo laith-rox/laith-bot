@@ -374,6 +374,22 @@ def btc_stats_message(store):
 
 
 def follow_observation(store, notifier, provider, now):
+    """5-minute BTC tick: follow open records, then run BTC-only side services.
+
+    Only the live provider carries `intel` (memory, news, oil, daily report).
+    """
+    try:
+        return _follow_records(store, notifier, provider, now)
+    finally:
+        intel = getattr(provider, "intel", None)
+        if intel is not None:
+            try:
+                intel.tick(store, notifier, provider, now)
+            except Exception:
+                LOG.exception("btc_intel_tick_failed")
+
+
+def _follow_records(store, notifier, provider, now):
     """Advance every open record independently from one completed-candle fetch."""
     records = load_signals(store)
     if not any(r.get("status") == "OPEN" for r in records):

@@ -20,8 +20,11 @@ from v4_btc_followups import (
     confirm_observation, discard_observation, find_duplicate, start_observation,
 )
 from v4_btc_reversal_journal import (
-    advance_reversal_observations, record_reversal_alert,
+    advance_reversal_observations, record_reversal_alert, reversal_alert_due,
+    reversal_alert_sent,
 )
+from v4_btc_intel import BTCIntel
+import v4_btc_memory
 from v4_btc_quarterly import weak_preview, quarterly_message
 
 LOG = logging.getLogger("laith.v4.btc")
@@ -102,6 +105,9 @@ def _continuous_recent(bars, required):
 class CoinbaseBTC:
     def __init__(self, session=None):
         self.session = session or requests.Session()
+        # Injected sessions (tests, research) never reach news or oil sources.
+        self.intel = BTCIntel() if session is None else None
+        self.candle_source = {}
 
     def _get(self, path, **params):
         try:
@@ -171,6 +177,7 @@ class CoinbaseBTC:
         if minutes == 5:
             self.last_volumes = [volumes.get(int(bar.start.timestamp())) for bar in bars]
             self.last_5m_bars = bars
+        self.candle_source[minutes] = "binance_btcusdt"
         LOG.warning(
             "btc_candle_source_fallback source=binance interval=%s bars=%s reason=coinbase_recent_gap",
             interval, len(bars),
@@ -212,6 +219,7 @@ class CoinbaseBTC:
                 raise
             LOG.warning("btc_coinbase_candle_gap fallback=binance reason=%s", exc)
             return self._binance_candles(now, minutes)
+        self.candle_source[minutes] = "coinbase_spot"
         if minutes == 5:
             self.last_volumes = [volume_by_stamp.get(int(bar.start.timestamp())) for bar in bars]
             self.last_5m_bars = bars
@@ -434,6 +442,7 @@ def _reversal_message(reversal):
         + forecast_lines
         + f"🕯️ <b>تأكيد M15:</b> {m15}\n"
         + f"💪 <b>قوة الإشارات:</b> {reversal.get('strength', 0)}%\n"
+        + f"🎚 <b>الثقة:</b> {'متوسطة' if reversal.get('status') == 'CONFIRMED' else 'منخفضة'} (غير مُعايرة)\n"
         + f"🕒 <b>اتجاه الساعة:</b> {trends.get(reversal.get('h1'), '—')}\n"
         + f"⏱ <b>اتجاه 4 ساعات:</b> {trends.get(reversal.get('h4'), '—')}\n"
         + f"📊 <b>RSI:</b> {reversal.get('rsi5', '—')}\n"
@@ -486,6 +495,7 @@ def _message(signal, now):
         + rr_line
         + caution_lines
         + invalidation_line
+        + v4_btc_memory.context_line(signal.get("memory") or {})
         + "━━━━━━━━━━━━━━\n"
         f"🌐 <b>حالة السوق:</b> {regime}\n"
         f"🕒 <b>وقت الإشارة:</b> {local_time} — توقيت فلسطين\n"
@@ -557,10 +567,11 @@ class BitcoinSignalPublisher:
         self.store.set("v4_btc_status", signal)
         reversal = signal.get("reversal") or {}
         advance_reversal_observations(self.store, reversal, now)
+        due = reversal_alert_due(self.store, reversal, now)
         reversal_status = reversal.get("status")
         if reversal_status in ("WARNING", "PULLBACK", "CONFIRMED"):
             reversal_key = str(slot) + ":" + str(reversal.get("status")) + ":" + str(reversal.get("side"))
-            if self.store.get("v4_btc_reversal_last_key") != reversal_key:
+            if due and self.store.get("v4_btc_reversal_last_key") != reversal_key:
                 try:
                     delivered = self.notifier is not None and self.notifier.send(_reversal_message(reversal)) is True
                 except Exception:
@@ -568,6 +579,7 @@ class BitcoinSignalPublisher:
                     delivered = False
                 if delivered:
                     self.store.set("v4_btc_reversal_last_key", reversal_key)
+                    reversal_alert_sent(self.store, reversal, now)
                     record_reversal_alert(self.store, reversal, now, reversal_key)
                     LOG.warning("btc_reversal_alert status=%s side=%s strength=%s",
                                 reversal_status, reversal.get("side"), reversal.get("strength"))
@@ -593,6 +605,8 @@ class BitcoinSignalPublisher:
                 if self._quarterly_enabled():
                     return self._quarterly_report(now, slot, signal, note="price_moved")
                 return "price_moved"
+        # Remembered levels are shown as context; they never gate the signal.
+        signal = {**signal, "memory": v4_btc_memory.context(self.store, signal["entry"], now)}
         # Reserve before sending: a crash mid-send must not repeat or orphan it.
         signal_id = start_observation(self.store, signal, now, delivery="UNCONFIRMED")
         if not signal_id:

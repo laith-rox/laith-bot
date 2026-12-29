@@ -7,6 +7,34 @@ MAX_RECORDS = 250
 HORIZON_BARS = 16  # four hours of completed M15 candles
 
 
+EPISODE_KEY = "v4_btc_reversal_episode"
+RANK = {"PULLBACK": 1, "WARNING": 2, "CONFIRMED": 3}
+QUIET_RESET = 60 * 60      # this long without evidence ends an episode
+REMINDER = 4 * 3600
+
+
+def reversal_alert_due(store, reversal, now):
+    """One alert per episode: repeat only on escalation, new side or a long reminder."""
+    episode = store.get(EPISODE_KEY) or {}
+    rank = RANK.get(reversal.get("status"))
+    stamp = now.timestamp()
+    if rank is None:
+        # Unavailable data is not evidence that the episode ended.
+        if episode and reversal.get("status") in ("NONE", "NEUTRAL"):
+            quiet = episode.setdefault("quiet_since", stamp)
+            store.set(EPISODE_KEY, {} if stamp - quiet >= QUIET_RESET else episode)
+        return False
+    if episode.pop("quiet_since", None) is not None:
+        store.set(EPISODE_KEY, episode)
+    return (not episode or episode.get("side") != reversal.get("side")
+            or rank > episode.get("rank", 0) or stamp - episode.get("sent_at", 0) >= REMINDER)
+
+
+def reversal_alert_sent(store, reversal, now):
+    store.set(EPISODE_KEY, {"side": reversal.get("side"), "rank": RANK[reversal["status"]],
+                            "sent_at": now.timestamp()})
+
+
 def _finite(value):
     try:
         number = float(value)
