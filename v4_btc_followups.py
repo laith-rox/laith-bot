@@ -441,3 +441,70 @@ def _follow_records(store, notifier, provider, now):
                 LOG.warning("btc_follow_delivery_failed id=%s kind=%s", signal_id, kind)
     # One followed record keeps the original outcome string; several are summarised.
     return next(iter(results.values())) if len(results) == 1 else "observing"
+
+
+def btc_daily_report_message(store, now=None):
+    """Daily outcome report for M15 and M5 signals generated on the local day."""
+    now = now or datetime.now(UTC)
+    if now.tzinfo is None:
+        raise ValueError("btc_daily_report_requires_timezone_aware_now")
+    day = now.astimezone(LOCAL).date()
+    start = datetime.combine(day, datetime.min.time(), LOCAL).timestamp()
+    end = start + 24 * 3600
+    events = store.get(JOURNAL_KEY) or []
+    signals_by_id = {}
+    closes_by_id = {}
+    for event in events if isinstance(events, list) else []:
+        if not isinstance(event, dict):
+            continue
+        signal_id = event.get("id")
+        if not signal_id:
+            continue
+        if event.get("kind") == "SIGNAL":
+            try:
+                created = float(event.get("created", 0))
+            except (TypeError, ValueError):
+                continue
+            if start <= created < end:
+                signals_by_id[signal_id] = event
+        elif event.get("kind") == "CLOSE":
+            closes_by_id[signal_id] = event
+
+    open_ids = {
+        item.get("id") for item in load_signals(store)
+        if isinstance(item, dict) and item.get("status") == "OPEN"
+        and item.get("id") in signals_by_id
+    }
+
+    def lane_line(lane):
+        lane_signals = [item for item in signals_by_id.values()
+                        if item.get("lane", "M15") == lane]
+        outcomes = [closes_by_id[item["id"]] for item in lane_signals
+                    if item["id"] in closes_by_id]
+        measured = []
+        for item in outcomes:
+            value = item.get("r_multiple")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(float(value)):
+                continue
+            measured.append((item, float(value)))
+        wins = sum(bool(item.get("tp1_seen")) or value > 0 for item, value in measured)
+        losses = sum(not bool(item.get("tp1_seen")) and value < 0 for item, value in measured)
+        flats = sum(not bool(item.get("tp1_seen")) and value == 0 for item, value in measured)
+        unresolved = len(outcomes) - len(measured)
+        opened = sum(item["id"] in open_ids for item in lane_signals)
+        rate = f"{wins / len(measured) * 100:.1f}%" if measured else "—"
+        net_r = sum(value for _, value in measured)
+        return (
+            f"📌 {lane}: {len(lane_signals)} إشارة | 🟢 {wins} نجاح TP1 | "
+            f"🔴 {losses} خسارة | ⚪ {flats} تعادل | ⏳ {opened} مفتوحة | "
+            f"⚠️ {unresolved} غير محسومة\n"
+            f"نسبة النجاح: {rate} | صافي R النموذجي: {net_r:+.2f}R"
+        )
+
+    return (
+        "₿ <b>التقرير اليومي — البيتكوين</b>\n"
+        f"📅 {day.isoformat()} | 🕚 11:50 مساءً — توقيت فلسطين\n\n"
+        + lane_line("M15") + "\n\n" + lane_line("M5") + "\n\n"
+        + "الوصول إلى TP1 نجاح في المسارين. صافي R منفصل عن نسبة النجاح. "
+        "هذه متابعة نموذجية للإشارات وليست أرباح حساب حقيقي أو إثبات تنفيذ."
+    )
