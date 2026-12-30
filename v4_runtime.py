@@ -28,6 +28,7 @@ from v4_service import V4Paper, UTC, parser
 from v4_telegram import V4Telegram, continuation_message, quick_message
 from market import Market
 from v4_minute_safety import start as start_minute_safety
+from v4_daily_report import build_daily_report
 
 LOG = logging.getLogger("laith.v4")
 
@@ -437,6 +438,26 @@ def run(args):
                 telegram.poll()
             except Exception:
                 LOG.exception("telegram_cycle_failed")
+
+            # Send once at 23:50 Palestine time, even during the daily market pause.
+            local_now = now.astimezone(PALESTINE_TZ)
+            report_day = local_now.date().isoformat()
+            if (local_now.hour * 60 + local_now.minute >= 23 * 60 + 50
+                    and store.get("v4_daily_report_sent_day") != report_day):
+                attempt_minute = int(now.timestamp() // 60)
+                if store.get("v4_daily_report_last_attempt_minute") != attempt_minute:
+                    try:
+                        delivered = telegram.send(build_daily_report(store, local_now))
+                        if delivered:
+                            store.set("v4_daily_report_sent_day", report_day)
+                            LOG.info("daily_report_delivery status=sent day=%s", report_day)
+                        else:
+                            store.set("v4_daily_report_last_attempt_minute", attempt_minute)
+                            LOG.warning("daily_report_delivery status=not_confirmed day=%s", report_day)
+                    except Exception:
+                        store.set("v4_daily_report_last_attempt_minute", attempt_minute)
+                        LOG.exception("daily_report_failed day=%s", report_day)
+
             if trading_guard_closed(now):
                 # Keep Telegram polling alive while all market-driven V4 activity is paused.
                 # No automatic educational lessons are published; teaching happens only on request.
