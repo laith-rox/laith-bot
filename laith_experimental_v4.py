@@ -46,6 +46,9 @@ def main():
     # Explicit owner-approved BTC/USD Telegram signals on experimental Laith only.
     # This opt-in enables market analysis and Telegram alerts, NOT MT5/broker orders.
     os.environ["V4_BTC_SIGNALS_ENABLED"] = "1"
+    # Hard isolation: this Telegram service is BTC-only; suppress every XAU
+    # analysis, quick signal, emergency and scheduled alert from V4 runtime.
+    os.environ["V4_BTC_ONLY_MODE"] = "1"
     # One BTC Telegram research idea per quarter-hour; weak ideas say NO ENTRY.
     os.environ["V4_BTC_QUARTERLY_REPORTS_ENABLED"] = "1"
     # Owner-approved independent BTC M5 manual Telegram lane; no broker orders.
