@@ -5,7 +5,7 @@ stale sources produce no alert and no invented values.
 """
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from html import escape
+from html import escape, unescape
 import logging
 import math
 import os
@@ -356,16 +356,69 @@ def result_message(event, record):
     )
 
 
+def _plain_summary(value, limit=900):
+    """Turn an RSS description into readable, safe Telegram text."""
+    raw = unescape(str(value or ""))
+    raw = re.sub(r"<[^>]*>", " ", raw)
+    raw = re.sub(r"\\s+", " ", raw).strip()
+    return raw[:limit]
+
+
+def _headline_outlook(item, summary):
+    """Explain the likely BTC channel only when the source text supports a lean."""
+    source = str(item.get("source") or "")
+    text = (str(item.get("title") or "") + " " + summary).lower()
+    if source == "Federal Reserve":
+        hawkish = re.search(
+            r"hawkish|higher for longer|restrictive policy|inflation remains elevated|"
+            r"upside inflation|tighten(?:ing)?|rate increases|raise rates", text)
+        dovish = re.search(
+            r"dovish|rate cuts?|easing|lower rates|inflation progress|disinflation|"
+            r"less restrictive", text)
+        if hawkish and not dovish:
+            return ("DOWN", "متوسطة", "نبرة متشددة: دعم محتمل للدولار والعوائد، ما قد يضغط على BTC.")
+        if dovish and not hawkish:
+            return ("UP", "متوسطة", "نبرة تيسيرية: ضغط محتمل على الدولار والعوائد، ما قد يدعم BTC.")
+        return ("NONE", "منخفضة",
+                "محاضر الفيدرالي تعرض نقاش الأعضاء حول التضخم والفائدة. "
+                "تشدد أكبر من المتوقع قد يضغط على BTC؛ نبرة تيسيرية قد تدعمه.")
+    if source == "Coinbase Status":
+        return ("DOWN", "منخفضة",
+                "العطل التشغيلي قد يضعف الوصول والسيولة والثقة مؤقتاً؛ "
+                "الأثر على سعر BTC غير مؤكد وقد يبقى محدوداً.")
+    if source == "SEC":
+        positive = re.search(r"approv(?:al|ed)|settlement|dismissed|clarif(?:y|ied)|permitted", text)
+        negative = re.search(r"charged|lawsuit|enforcement|fraud|halt(?:ed)?|suspend(?:ed)?|ban(?:ned)?|penalt(?:y|ies)", text)
+        if positive and not negative:
+            return ("UP", "منخفضة", "تطور تنظيمي إيجابي محتمل لقطاع الأصول الرقمية؛ قد يدعم المعنويات.")
+        if negative and not positive:
+            return ("DOWN", "منخفضة", "تطور تنظيمي سلبي محتمل لقطاع الأصول الرقمية؛ قد يضغط على المعنويات.")
+    return ("NONE", "منخفضة", "المعلومات المتاحة لا تكفي لترجيح اتجاه موثوق؛ نراقب تأكيد السعر.")
+
+
 def headline_message(item):
     tier = {"Federal Reserve": "exceptional", "Coinbase Status": "strong"}.get(item["source"], "medium")
+    summary = _plain_summary(item.get("summary"))
+    lean, confidence, outlook = _headline_outlook(item, summary)
+    details = summary or "المصدر لم يرفق ملخصاً نصياً مع التنبيه؛ لا نضيف تفاصيل غير موثقة."
+    bias = LEAN_AR[lean]
+    if lean == "NONE":
+        scenario = ("السيناريو: تشدد الخبر قد يضغط على BTC، والتيسير قد يدعمه؛ "
+                    "الاتجاه الأساسي محايد حتى يظهر دليل أوضح.")
+    else:
+        scenario = f"الترجيح الأولي: {bias} · الثقة: {confidence}"
     return (
         f"<b>₿ 🚨 خبر عاجل · تأثير {TIER_AR[tier]}</b>\n"
-        f"📰 {escape(item['title'])}\n"
-        f"🕒 {_clock(item['time'])} بتوقيت فلسطين · المصدر: {escape(item['source'])}\n"
-        "🧭 الاتجاه: غير محدد — راقب رد فعل السعر\n"
-        f"{escape(item['url'])}"
+        f"📰 <b>{escape(item['title'])}</b>\n"
+        f"🕒 {_clock(item['time'])} بتوقيت فلسطين\n"
+        f"🏛 المصدر: {escape(item['source'])}\n\n"
+        f"📖 <b>تفاصيل الخبر:</b> {escape(details)}\n\n"
+        f"🧠 <b>تحليل تأثيره على البيتكوين:</b> {escape(outlook)}\n"
+        f"🔮 <b>التوقع:</b> {escape(scenario)}\n"
+        "⚠️ هذا تحليل مشروط وليس إشارة دخول أو ضماناً لاتجاه السعر. "
+        "نقارن التوقع برد فعل BTC الفعلي بعد الخبر.\n"
+        f"🔗 {escape(item['url'])}"
     )
-
 
 def oil_message(oil, cause):
     word = "ارتفاع" if oil["change_pct"] > 0 else "هبوط"
