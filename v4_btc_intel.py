@@ -360,7 +360,7 @@ def _plain_summary(value, limit=900):
     """Turn an RSS description into readable, safe Telegram text."""
     raw = unescape(str(value or ""))
     raw = re.sub(r"<[^>]*>", " ", raw)
-    raw = re.sub(r"\\s+", " ", raw).strip()
+    raw = re.sub(r"\s+", " ", raw).strip()
     return raw[:limit]
 
 
