@@ -39,7 +39,7 @@ from market import Market
 from v4_minute_safety import start as start_minute_safety
 from v4_bitcoin_signals import BitcoinSignalPublisher
 from v4_btc_m5_quick import BTCQuickPublisher
-from v4_btc_followups import follow_observation
+from v4_btc_followups import follow_observation, btc_daily_report_message
 
 LOG = logging.getLogger("laith.v4")
 
@@ -650,6 +650,26 @@ def run(args):
                 except Exception:
                     LOG.exception('verified_alert_cycle_failed')
                 next_alert = time.time() + 15
+            # Daily BTC outcome report: all M15 and M5 signals generated today.
+            if btc_only:
+                local_now = now.astimezone(ZoneInfo("Asia/Hebron"))
+                report_day = local_now.date().isoformat()
+                if (local_now.hour * 60 + local_now.minute >= 23 * 60 + 50
+                        and store.get("v4_btc_daily_report_sent_day") != report_day):
+                    attempt_minute = int(time.time() // 60)
+                    if store.get("v4_btc_daily_report_last_attempt_minute") != attempt_minute:
+                        try:
+                            delivered = telegram.send(btc_daily_report_message(store, now))
+                            if delivered is True:
+                                store.set("v4_btc_daily_report_sent_day", report_day)
+                                LOG.info("btc_daily_report_delivery status=sent day=%s", report_day)
+                            else:
+                                store.set("v4_btc_daily_report_last_attempt_minute", attempt_minute)
+                                LOG.warning("btc_daily_report_delivery status=not_confirmed day=%s", report_day)
+                        except Exception:
+                            store.set("v4_btc_daily_report_last_attempt_minute", attempt_minute)
+                            LOG.exception("btc_daily_report_failed day=%s", report_day)
+
             # Dedicated BTC bot: stop here after BTC cycles. Do not enter any
             # XAU market/session/quick/alert path or emit gold Telegram messages.
             if btc_only:
