@@ -1,4 +1,4 @@
-"""Daily V4 Telegram performance report (Palestine local time)."""
+"""Daily V4 performance report for trades generated on the Palestine-local day."""
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 import json
@@ -12,18 +12,26 @@ def _rows(store, table):
 
 def _closed_stats(rows):
     closed = [t for t in rows if t.get("status") == "closed"]
-    measured = [t for t in closed if isinstance(t.get("r"), (int, float))]
-    # TP1 is a success milestone for official M15 trades, even when
-    # the later protective stop closes at breakeven. Keep R/P&L unchanged.
-    wins = sum(bool(t.get("tp1_hit")) or float(t["r"]) > 0 for t in measured)
-    losses = sum(not bool(t.get("tp1_hit")) and float(t["r"]) < 0 for t in measured)
-    flats = sum(not bool(t.get("tp1_hit")) and float(t["r"]) == 0 for t in measured)
+    measured = []
+    for trade in closed:
+        try:
+            value = float(trade.get("r"))
+        except (TypeError, ValueError):
+            continue
+        if value == value and abs(value) != float("inf"):
+            measured.append((trade, value))
+    wins = sum(bool(t.get("tp1_hit")) or value > 0 for t, value in measured)
+    losses = sum(not bool(t.get("tp1_hit")) and value < 0 for t, value in measured)
+    flats = sum(not bool(t.get("tp1_hit")) and value == 0 for t, value in measured)
     partial = sum(bool(t.get("partial") or t.get("outcome") in ("PARTIAL", "partial")) for t in closed)
-    net_r = sum(float(t["r"]) for t in measured)
+    open_count = sum(t.get("status") in ("active", "open", "pending") for t in rows)
+    cancelled = sum(t.get("status") in ("cancelled", "canceled", "expired", "undelivered") for t in rows)
+    unresolved = max(0, len(closed) - len(measured))
+    net_r = sum(value for _, value in measured)
     return {
-        "closed": len(closed), "wins": wins, "losses": losses, "flat": flats,
-        "partial": partial, "open": sum(t.get("status") in ("active", "open", "pending") for t in rows),
-        "cancelled": sum(t.get("status") in ("cancelled", "canceled", "expired", "undelivered") for t in rows),
+        "total": len(rows), "closed": len(closed), "wins": wins, "losses": losses,
+        "flat": flats, "partial": partial, "open": open_count,
+        "cancelled": cancelled, "unresolved": unresolved,
         "win_rate": (wins / len(measured) * 100) if measured else None,
         "net_r": net_r, "measured": len(measured),
     }
@@ -31,10 +39,13 @@ def _closed_stats(rows):
 
 def _line(label, stats):
     rate = "—" if stats["win_rate"] is None else f'{stats["win_rate"]:.1f}%'
-    return (f'{label}: {stats["closed"]} مغلقة | 🟢 {stats["wins"]} ربح | '
-            f'🔴 {stats["losses"]} خسارة | 🟡 {stats["partial"]} جزئية | '
-            f'⏳ {stats["open"]} مفتوحة | 🚫 {stats["cancelled"]} ملغاة\n'
-            f'نسبة الفوز: {rate} | صافي النتيجة: {stats["net_r"]:+.2f}R')
+    return (
+        f'{label}: {stats["total"]} مسجلة | {stats["closed"]} مغلقة | '
+        f'🟢 {stats["wins"]} نجاح | 🔴 {stats["losses"]} خسارة | '
+        f'⚪ {stats["flat"]} تعادل | ⏳ {stats["open"]} مفتوحة | '
+        f'🚫 {stats["cancelled"]} ملغاة | ⚠️ {stats["unresolved"]} غير محسومة\n'
+        f'نسبة النجاح: {rate} | صافي النتيجة: {stats["net_r"]:+.2f}R'
+    )
 
 
 def build_daily_report(store, now=None):
@@ -42,55 +53,39 @@ def build_daily_report(store, now=None):
     start = datetime.combine(now.date(), time.min, TZ).timestamp()
     end = (datetime.combine(now.date(), time.min, TZ) + timedelta(days=1)).timestamp()
 
-    official = _rows(store, "v4_paper")
-    quick = _rows(store, "v4_quick_paper")
-    def today(rows):
-        return [t for t in rows if start <= float(t.get("created", t.get("announced", 0)) or 0) < end]
+    def generated_today(rows):
+        result = []
+        for trade in rows:
+            try:
+                created = float(trade.get("created", trade.get("announced", 0)) or 0)
+            except (TypeError, ValueError):
+                continue
+            if start <= created < end:
+                result.append(trade)
+        return result
 
-    official_today, quick_today = today(official), today(quick)
+    official_today = generated_today(_rows(store, "v4_paper"))
+    quick_today = generated_today(_rows(store, "v4_quick_paper"))
     active_official = store.get("v4_active")
-    if active_official and active_official.get("status") in ("active", "open", "pending"):
-        official_today = official_today + [active_official]
+    if isinstance(active_official, dict) and active_official.get("status") in ("active", "open", "pending"):
+        try:
+            created = float(active_official.get("created", active_official.get("announced", 0)) or 0)
+        except (TypeError, ValueError):
+            created = 0
+        if start <= created < end and not any(t.get("id") == active_official.get("id") for t in official_today):
+            official_today.append(active_official)
 
     sections = [
-        "📊 <b>التقرير اليومي — Laith V4</b>",
+        "📊 <b>التقرير اليومي — Laith V4 | الذهب</b>",
         f"📅 {now.strftime('%Y-%m-%d')} | 🕚 11:50 مساءً — توقيت فلسطين",
         "",
         "⚡ <b>الصفقات السريعة M5</b>",
-        _line("اليوم", _closed_stats(quick_today)),
-        _line("الإجمالي", _closed_stats(quick)),
+        _line("نتائج اليوم", _closed_stats(quick_today)),
         "",
         "📈 <b>الصفقات الرسمية M15</b>",
-        _line("اليوم", _closed_stats(official_today)),
-        _line("الإجمالي", _closed_stats(official)),
-    ]
-
-    calendar = store.get("calendar") or {}
-    events = calendar.get("events") or []
-    todays_events = []
-    for event in events:
-        try:
-            event_time = datetime.fromtimestamp(float(event["time"]), TZ)
-        except (KeyError, TypeError, ValueError, OSError):
-            continue
-        if event_time.date() == now.date():
-            todays_events.append((event_time, event))
-
-    sections += ["", "📰 <b>الأخبار الاقتصادية المؤثرة</b>"]
-    if todays_events:
-        for event_time, event in todays_events[:8]:
-            title = str(event.get("title") or "حدث اقتصادي").replace("<", "").replace(">", "")[:140]
-            sections.append(f"• {event_time.strftime('%H:%M')} — {title} (تأثير مرتفع)")
-        sections.append("التوقعات/النتائج الفعلية: تقويم الأخبار المحفوظ لا يوفّر قراءة التوقع والفعلي؛ لذلك لم تُختلق أرقام أو نتائج.")
-    elif calendar:
-        sections.append("لا توجد أحداث USD عالية التأثير مسجلة لهذا اليوم.")
-    else:
-        sections.append("بيانات التقويم غير متاحة/غير محفوظة اليوم؛ لا يمكن تأكيد الأحداث أو نتائجها.")
-
-    sections += [
+        _line("نتائج اليوم", _closed_stats(official_today)),
         "",
-        "📌 <b>ملخص الأداء</b>",
-        f'إجمالي الصفقات المغلقة: {len([t for t in quick + official if t.get("status") == "closed"])}',
-        "التقرير مبني على سجل V4 الورقي فقط، ولا يتضمن النفط أو بيانات بوت البيتكوين.",
+        "📌 الوصول إلى TP1 يُحتسب نجاحًا حتى لو أُغلقت الصفقة لاحقًا على التعادل. "
+        "نسبة النجاح منفصلة عن صافي R؛ والصفقات المفتوحة تُنسب ليوم صدور الإشارة.",
     ]
     return "\n".join(sections)
