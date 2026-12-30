@@ -567,6 +567,9 @@ def run(args):
     telegram = V4Telegram(args.telegram_token, store, args.telegram_chat, args.telegram_pair_code)
     global_context = GlobalContextProvider(refresh_seconds=args.macro_refresh, twelve_key=args.twelve_key)
     paper = V4PaperResilientQuick(store, market, news, global_context, args.cooldown, notifier=telegram)
+    # BTC-only deployments must never publish XAU/Gold signals to the BTC bot's
+    # Telegram destination. The BTC workers below remain independent and active.
+    btc_only = os.getenv("V4_BTC_ONLY_MODE") == "1"
     # BTC is Telegram-only and independent of the gold broker session. It is
     # enabled exclusively for explicitly opted-in deployments.
     btc_enabled = os.getenv("V4_BTC_SIGNALS_ENABLED") == "1"
@@ -584,7 +587,7 @@ def run(args):
     free_news_enabled = os.environ.get("V4_FREE_NEWS_CALENDAR_ENABLED") == "1"
     next_free_news_refresh = 0.0
     # Independent safety must use the same broker-session gate as main polling.
-    safety_stop = start_minute_safety(
+    safety_stop = None if btc_only else start_minute_safety(
         args, lambda at: verified_safety_market_closed(at, broker_sessions)
     )
     next_cycle = 0.0
@@ -626,7 +629,7 @@ def run(args):
                 # continues on weekends even while XAU is session-blocked.
                 current = time.time()
                 next_btc = (int(current) // 900 + 1) * 900 + 25
-            if free_news_enabled and time.time() >= next_free_news_refresh:
+            if not btc_only and free_news_enabled and time.time() >= next_free_news_refresh:
                 try:
                     from v4_free_news_calendar import fetch_verified_news
                     fresh_calendar = fetch_verified_news(now)
@@ -638,7 +641,7 @@ def run(args):
                     news_events = ()
                     LOG.warning("free_news_calendar_unavailable reason=%s detail=%s", type(exc).__name__, str(exc)[:120])
                 next_free_news_refresh = time.time() + 900
-            if time.time() >= next_alert:
+            if not btc_only and time.time() >= next_alert:
                 try:
                     run_alert_cycle(now, store=store, notifier=telegram,
                                     broker_sessions=broker_sessions, quote_at=None,
@@ -647,6 +650,11 @@ def run(args):
                 except Exception:
                     LOG.exception('verified_alert_cycle_failed')
                 next_alert = time.time() + 15
+            # Dedicated BTC bot: stop here after BTC cycles. Do not enter any
+            # XAU market/session/quick/alert path or emit gold Telegram messages.
+            if btc_only:
+                time.sleep(max(1, min(args.telegram_poll, args.quick_interval, args.interval)))
+                continue
             if trading_guard_closed(now):
                 # Keep Telegram polling alive while all market-driven V4 activity is paused.
                 # No automatic educational lessons are published; teaching happens only on request.
@@ -703,7 +711,8 @@ def run(args):
                 next_quick = (int(current) // args.quick_interval + 1) * args.quick_interval + 12
             time.sleep(max(1, min(args.telegram_poll, args.quick_interval, args.interval)))
     finally:
-        safety_stop.set()
+        if safety_stop is not None:
+            safety_stop.set()
         store.close()
 
 
