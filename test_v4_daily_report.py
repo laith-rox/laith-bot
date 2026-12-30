@@ -21,33 +21,45 @@ class DailyReportTests(unittest.TestCase):
         self.assertEqual(stats["wins"], 2)
         self.assertEqual(stats["losses"], 1)
         self.assertEqual(stats["flat"], 0)
+        self.assertEqual(stats["unresolved"], 1)
         self.assertEqual(stats["measured"], 3)
         self.assertAlmostEqual(stats["net_r"], 0.5)
         self.assertAlmostEqual(stats["win_rate"], 200 / 3)
 
-    def test_report_includes_quick_official_and_news_sections(self):
+    def test_report_shows_only_today_quick_and_official_trades(self):
         with tempfile.TemporaryDirectory() as folder:
             store = Store(folder + "/v4.db")
             store.db.executescript(
                 "CREATE TABLE v4_paper(id TEXT PRIMARY KEY, data TEXT NOT NULL);"
                 "CREATE TABLE v4_quick_paper(id TEXT PRIMARY KEY, data TEXT NOT NULL);"
             )
-            now = datetime(2026, 12, 30, 23, 50, tzinfo=ZoneInfo("Asia/Hebron"))
-            stamp = now.timestamp()
-            store.db.execute(
+            tz = ZoneInfo("Asia/Hebron")
+            now = datetime(2026, 12, 30, 23, 50, tzinfo=tz)
+            today = now.timestamp()
+            yesterday = datetime(2026, 12, 29, 23, 55, tzinfo=tz).timestamp()
+            store.db.executemany(
                 "INSERT INTO v4_quick_paper VALUES (?,?)",
-                ("q1", json.dumps({"id":"q1","created":stamp,"status":"closed","r":1.5,"outcome":"WIN"})),
+                [
+                    ("q1", json.dumps({"id":"q1","created":today,"status":"closed","r":1.5,"outcome":"TP2"})),
+                    ("q-old", json.dumps({"id":"q-old","created":yesterday,"status":"closed","r":-1.0,"outcome":"STOP"})),
+                ],
             )
-            store.db.execute(
+            store.db.executemany(
                 "INSERT INTO v4_paper VALUES (?,?)",
-                ("o1", json.dumps({"id":"o1","created":stamp,"status":"closed","r":-1.0,"outcome":"LOSS"})),
+                [
+                    ("o1", json.dumps({"id":"o1","created":today,"status":"closed","r":-1.0,"outcome":"STOP"})),
+                    ("o-old", json.dumps({"id":"o-old","created":yesterday,"status":"closed","r":2.0,"outcome":"TP2"})),
+                ],
             )
-            store.set("calendar", {"events":[{"title":"CPI","time":stamp}]})
             message = build_daily_report(store, now)
             self.assertIn("M5", message)
             self.assertIn("M15", message)
-            self.assertIn("CPI", message)
-            self.assertIn("التقرير اليومي", message)
+            self.assertIn("نتائج اليوم", message)
+            self.assertNotIn("الإجمالي", message)
+            self.assertNotIn("الأخبار الاقتصادية", message)
+            self.assertNotIn("CPI", message)
+            self.assertIn("1 نجاح", message)
+            self.assertIn("1 خسارة", message)
             store.close()
 
 
