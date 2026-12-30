@@ -414,6 +414,7 @@ def headline_message(item):
         f"🏛 المصدر: {escape(item['source'])}\n\n"
         f"📖 <b>تفاصيل الخبر:</b> {escape(details)}\n\n"
         f"🧠 <b>تحليل تأثيره على البيتكوين:</b> {escape(outlook)}\n"
+        f"🧭 الاتجاه الحالي: {bias}\n"
         f"🔮 <b>التوقع:</b> {escape(scenario)}\n"
         "⚠️ هذا تحليل مشروط وليس إشارة دخول أو ضماناً لاتجاه السعر. "
         "نقارن التوقع برد فعل BTC الفعلي بعد الخبر.\n"
