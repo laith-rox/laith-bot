@@ -308,7 +308,15 @@ def btc_stats_message(store):
         and isinstance(e.get("r_multiple"), (float, int))
         and isfinite(float(e["r_multiple"]))
     ]
-    wins = [e for e in scored if e["r_multiple"] > 0]
+    # M15 success is milestone-based: reaching TP1 counts as a win,
+    # even if the later protective stop closes at breakeven. M5 keeps
+    # its existing positive-R outcome definition unchanged.
+    def is_win(event):
+        if event.get("lane", "M15") == "M15":
+            return bool(event.get("tp1_seen")) or event["r_multiple"] > 0
+        return event["r_multiple"] > 0
+
+    wins = [e for e in scored if is_win(e)]
     total_r = sum(e["r_multiple"] for e in scored)
     ambiguous = len(closes) - len(scored)
     rate = f"{len(wins) / len(scored) * 100:.1f}%" if scored else "غير متاح"
@@ -338,7 +346,7 @@ def btc_stats_message(store):
             key = event.get(field, "UNCLASSIFIED")
             bucket = buckets.setdefault(key, {"count": 0, "wins": 0, "r": 0.0})
             bucket["count"] += 1
-            bucket["wins"] += int(event["r_multiple"] > 0)
+            bucket["wins"] += int(is_win(event))
             bucket["r"] += event["r_multiple"]
         return "\n".join(
             f"{key}: {v['wins']}/{v['count']} موجبة · {v['r']:+.2f}R"
