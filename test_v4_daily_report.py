@@ -9,6 +9,22 @@ from v4_daily_report import build_daily_report
 
 
 class DailyReportTests(unittest.TestCase):
+    def test_tp1_counts_as_success_even_when_protected_at_breakeven(self):
+        from v4_daily_report import _closed_stats
+        rows = [
+            {"status": "closed", "r": 0.0, "tp1_hit": True, "outcome": "PROTECTED_STOP"},
+            {"status": "closed", "r": -1.0, "tp1_hit": False, "outcome": "STOP"},
+            {"status": "closed", "r": None, "tp1_hit": False, "outcome": "EXPIRED"},
+            {"status": "closed", "r": 1.5, "tp1_hit": False, "outcome": "TP2"},
+        ]
+        stats = _closed_stats(rows)
+        self.assertEqual(stats["wins"], 2)
+        self.assertEqual(stats["losses"], 1)
+        self.assertEqual(stats["flat"], 0)
+        self.assertEqual(stats["measured"], 3)
+        self.assertAlmostEqual(stats["net_r"], 0.5)
+        self.assertAlmostEqual(stats["win_rate"], 200 / 3)
+
     def test_report_includes_quick_official_and_news_sections(self):
         with tempfile.TemporaryDirectory() as folder:
             store = Store(folder + "/v4.db")
