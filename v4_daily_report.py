@@ -13,9 +13,11 @@ def _rows(store, table):
 def _closed_stats(rows):
     closed = [t for t in rows if t.get("status") == "closed"]
     measured = [t for t in closed if isinstance(t.get("r"), (int, float))]
-    wins = sum(float(t["r"]) > 0 for t in measured)
-    losses = sum(float(t["r"]) < 0 for t in measured)
-    flats = sum(float(t["r"]) == 0 for t in measured)
+    # TP1 is a success milestone for official M15 trades, even when
+    # the later protective stop closes at breakeven. Keep R/P&L unchanged.
+    wins = sum(bool(t.get("tp1_hit")) or float(t["r"]) > 0 for t in measured)
+    losses = sum(not bool(t.get("tp1_hit")) and float(t["r"]) < 0 for t in measured)
+    flats = sum(not bool(t.get("tp1_hit")) and float(t["r"]) == 0 for t in measured)
     partial = sum(bool(t.get("partial") or t.get("outcome") in ("PARTIAL", "partial")) for t in closed)
     net_r = sum(float(t["r"]) for t in measured)
     return {
