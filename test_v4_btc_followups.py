@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timezone
 
 from v4_btc_followups import (
-    ACTIVE_KEY, JOURNAL_KEY, btc_stats_message, start_observation,
+    ACTIVE_KEY, JOURNAL_KEY, btc_stats_message, btc_daily_report_message, start_observation,
 )
 
 UTC = timezone.utc
@@ -44,6 +44,27 @@ class BTCFollowupIntegrityTests(unittest.TestCase):
                 self.assertFalse(start_observation(store, signal, NOW))
                 self.assertIsNone(store.get(ACTIVE_KEY))
                 self.assertIsNone(store.get(JOURNAL_KEY))
+
+    def test_daily_report_splits_m15_and_m5_and_counts_tp1_as_success(self):
+        store = Store()
+        m15 = {"side": "BUY", "entry": 100000, "sl": 99000,
+               "tp1": 101000, "tp2": 102000, "tp3": 103000}
+        m5 = {"side": "SELL", "entry": 100000, "sl": 101000,
+              "tp1": 99000, "tp2": 98000}
+        start_observation(store, m15, NOW, lane="M15", delivery="SENT")
+        start_observation(store, m5, NOW, lane="M5", delivery="SENT")
+        events = store.get(JOURNAL_KEY)
+        m15_signal = next(item for item in events if item.get("kind") == "SIGNAL" and item.get("lane") == "M15")
+        store.set(JOURNAL_KEY, events + [{
+            "kind": "CLOSE", "id": m15_signal["id"], "lane": "M15",
+            "created": m15_signal["created"], "tp1_seen": True, "r_multiple": 0.0,
+        }])
+        message = btc_daily_report_message(store, NOW)
+        self.assertIn("M15: 1 إشارة", message)
+        self.assertIn("M5: 1 إشارة", message)
+        self.assertIn("1 نجاح TP1", message)
+        self.assertIn("1 مفتوحة", message)
+        self.assertIn("متابعة نموذجية", message)
 
     def test_stats_exclude_boolean_nan_and_infinite_r_results(self):
         store = Store()
